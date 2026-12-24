@@ -2,7 +2,7 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      0.1.0
+// @version      0.2.0
 // @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持 E 键收藏/取消收藏与星标同步，弹窗内提供插件设置。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
@@ -24,7 +24,7 @@
  * 仓库：https://github.com/Natsusomekeishi/bilibili-favorites-enhance
  * 协议：GPL-3.0-or-later
  *
- * v0.1.0 功能：
+ * v0.2.0 功能：
  *   · 去掉视频页收藏弹窗的全屏变暗遮罩，视频保持清晰可操作
  *   · 收藏夹面板移到右侧弹幕列表控件位置：左右、上边缘与弹幕控件对齐，底部与视频底部对齐
  *   · 打开弹窗无原版居中一帧闪烁；加载完成前不露出「新建收藏夹」按钮
@@ -37,7 +37,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
 

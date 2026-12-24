@@ -1,23 +1,23 @@
 # B站收藏交互优化（Tampermonkey）
 
 > 优化 B 站视频页收藏交互：去掉全屏变暗的遮罩，把「添加到收藏夹」面板移动到右侧弹幕列表控件位置，看视频时收藏不再挡画面。
-> 作者：**羊阿闹** · GitHub：<https://github.com/Natsusomekeishi> · B 站：<https://space.bilibili.com/23785358>
+> 作者：**羊阿闹** · GitHub：[https://github.com/Natsusomekeishi](https://github.com/Natsusomekeishi) · B 站：[https://space.bilibili.com/23785358](https://space.bilibili.com/23785358)
 
 ## 项目信息
 
-| 项目 | 内容 |
-| --- | --- |
-| 脚本名称 | B站收藏交互优化 |
-| 当前版本 | v0.1.0 |
-| 作者 | 羊阿闹 |
-| GitHub 仓库 | <https://github.com/Natsusomekeishi/bilibili-favorites-enhance> |
-| B 站主页 | <https://space.bilibili.com/23785358> |
-| 适用站点 | `www.bilibili.com`、`space.bilibili.com` |
-| 开源协议 | [GPL-3.0-or-later](./LICENSE) |
+| 项目        | 内容                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 脚本名称    | B站收藏交互优化                                                                                                               |
+| 当前版本    | v0.2.0                                                                                                                        |
+| 作者        | 羊阿闹                                                                                                                        |
+| GitHub 仓库 | [https://github.com/Natsusomekeishi/bilibili-favorites-enhance](https://github.com/Natsusomekeishi/bilibili-favorites-enhance) |
+| B 站主页    | [https://space.bilibili.com/23785358](https://space.bilibili.com/23785358)                                                     |
+| 适用站点    | `www.bilibili.com`、`space.bilibili.com`                                                                                  |
+| 开源协议    | [GPL-3.0-or-later](./LICENSE)                                                                                                  |
 
 ---
 
-## 功能（v0.1.0）
+## 功能
 
 - **去遮罩**：视频页点收藏后不再全屏变暗，视频保持清晰、可正常操作
 - **面板右移**：收藏夹面板移到右侧弹幕列表控件位置
@@ -40,7 +40,7 @@
 
 1. 安装任意用户脚本管理器，例如 [Tampermonkey](https://www.tampermonkey.net/) 或 Violentmonkey。
 2. 点击 [安装脚本](https://raw.githubusercontent.com/Natsusomekeishi/bilibili-favorites-enhance/main/bilibili-favorites-enhance.user.js)，在脚本管理器弹窗中点击「安装」。
-3. 打开任意 B 站视频页（如 <https://www.bilibili.com/video/BV1xuUazTEKA>），点击收藏按钮即可看到效果。
+3. 打开任意 B 站视频页（如 [https://www.bilibili.com/video/BV1xuUazTEKA](https://www.bilibili.com/video/BV1xuUazTEKA)），点击收藏按钮即可看到效果。
 
 脚本已配置 `@updateURL` / `@downloadURL`，后续版本发布后会在脚本管理器检查更新时自动获取。
 
@@ -61,7 +61,7 @@
 
 ## 更新日志
 
-### v0.1.0
+### v0.2.0
 
 - 首次发布：视频页收藏弹窗去遮罩、面板移动至弹幕列表控件位置（左右/上边缘对齐、底部对齐视频底部）
 - 打开弹窗无原版一帧闪烁；加载完成前隐藏「新建收藏夹」按钮
