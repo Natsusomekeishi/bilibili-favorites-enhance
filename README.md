@@ -8,7 +8,7 @@
 | 项目        | 内容                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | 脚本名称    | B站收藏交互优化                                                                                                               |
-| 当前版本    | v0.5.0                                                                                                                        |
+| 当前版本    | v1.0.0                                                                                                                        |
 | 作者        | 羊阿闹                                                                                                                        |
 | GitHub 仓库 | [https://github.com/Natsusomekeishi/bilibili-favorites-enhance](https://github.com/Natsusomekeishi/bilibili-favorites-enhance) |
 | B 站主页    | [https://space.bilibili.com/23785358](https://space.bilibili.com/23785358)                                                     |
@@ -48,8 +48,8 @@
 - BewlyBewly 适配：检测 `html.dark` / `html.bili_dark` / `body.dark` / `#bewly.dark` 等标记与 `global.themeChange` 事件，切换 `bfe-bewly-dark` 类并套用 `--bew-*` 变量深色样式
 - 已满判断：收藏夹项带 `disable` 类，或 `数量/上限` 达到上限；未选中时拦截点击，已选中的允许取消；「满」标记由 `label.bfe-full::before` 绘制，受 `bfe-full-badge` 开关控制
 - 高度限制：面板内容高度按「视频底部 - 面板顶部」与浏览器视口剩余高度取较小值，窗口变小时自动收缩，内部滚动
-- E 键一键默认收藏：`x/v2/fav/video/favoured` 判断是否已收藏，`x/v3/fav/folder/created/list-all?type=2&rid=` 取默认收藏夹（`attr === 0`）与已收藏的收藏夹（`fav_state`），`x/v3/fav/resource/deal` 添加或取消收藏（取消时移除全部已收藏的收藏夹）；接口请求禁用缓存
-- 星标状态：收藏按钮增删 `bfe-faved` / `bfe-unfaved` 类控制蓝 / 灰色，并在启动、弹窗关闭与 E 键操作后通过 `x/v2/fav/video/favoured` 重新同步
+- E 键一键默认收藏：`x/v2/fav/video/favoured` 判断是否已收藏，`x/v3/fav/folder/created/list-all?type=2&rid=` 取默认收藏夹（`attr === 0` 或名称「默认收藏夹」）与已收藏的收藏夹（`fav_state`），`x/v3/fav/resource/deal` 添加或取消收藏（取消时移除全部已收藏的收藏夹）；接口请求禁用缓存；收藏 / 取消后刷新收藏夹缓存并按本次操作回写 `fav_state`，操作进行中会等待完成后再响应弹窗的 list-all 请求，避免打开收藏夹显示旧选中状态
+- 星标状态：收藏按钮增删 `bfe-faved` / `bfe-unfaved` 类控制蓝 / 灰色，并在启动、弹窗关闭与 E 键操作后通过 `x/v2/fav/video/favoured` 重新同步；弹窗点「确定」与 E 键操作会先按本次状态立即更新星标，服务器短时未同步时保持该状态并延时重试对齐
 - E 键打开 / 关闭保存：`open` 模式下按 E 点击收藏按钮打开弹窗；弹窗打开后按 E 调用 `saveAndCloseDialog`，确定按钮可用时点击保存并关闭，否则直接关闭；两种情况都有提示
 - 页面提示：`showToast` 在页面上方显示操作结果
 
@@ -60,6 +60,11 @@
 - `LICENSE` —— GPL-3.0 开源协议全文
 
 ## 更新日志
+
+### v1.0.0
+
+- 修复 E 键收藏 / 取消后立即打开收藏夹时，默认收藏夹未显示选中（蓝色）的问题：弹窗请求会等待收藏操作与缓存刷新完成，并按本次操作回写选中状态（应对接口短时延迟）
+- 修复在收藏夹弹窗勾选收藏夹并点「确定」后收藏星标未亮起的问题：点击确定时立即按勾选状态更新星标，并在服务器状态同步前保留该状态，避免延迟返回的旧状态覆盖
 
 ### v0.5.0
 

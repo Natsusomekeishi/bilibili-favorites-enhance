@@ -2,7 +2,7 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      0.5.0
+// @version      1.0.0
 // @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、私密标签、每行个数/已满标记/圆角设置、后台预加载收藏夹、BewlyBewly 昼夜适配、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
@@ -37,6 +37,8 @@
  *   · 适配 BewlyBewly 昼夜样式（弹窗、卡片、设置、按钮、提示等）；设置页底部提供「恢复默认」
  *   · 页面下滑使收藏控件滚出视野时隐藏面板且不回退原版弹窗，上滑后恢复并保留打开状态
  *   · E 键可设为：一键收藏/取消全部收藏（默认，联动星标）/ 打开收藏夹（再按关闭并保存）/ 不触发
+ *   · E 键收藏/取消后立即打开收藏夹也会正确显示默认收藏夹选中状态（等待操作完成并回写缓存）
+ *   · 弹窗勾选收藏夹并点「确定」后立即同步收藏星标（蓝色 / 灰色），等待服务器状态对齐避免延迟覆盖
  *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置、卡片视图设置）
  *   · 弹窗打开时再点收藏按钮等同点击外部，直接关闭
  */
@@ -44,7 +46,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.5.0';
+  const VERSION = '1.0.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
   const REPO_URL = 'https://github.com/Natsusomekeishi/bilibili-favorites-enhance';
@@ -1229,6 +1231,14 @@
     }
     const dlg = getFavoriteDialog();
     if (!dlg) return;
+    const submitBtn = target.closest('.bottom .submit-move, .bottom .btn, .bottom button');
+    if (submitBtn && dlg.card.contains(submitBtn)) {
+      const disabled = submitBtn.disabled || /(^|\s)disable(\s|$)/.test(submitBtn.className || '');
+      if (!disabled) {
+        const anyChecked = !!dlg.card.querySelector('.group-list ul > li > label input[type="checkbox"]:checked');
+        setPendingFav(anyChecked);
+      }
+    }
     if (dlg.bomb.contains(target)) return;
     // 弹窗打开时再点收藏按钮：等同点击面板外，直接关闭且不触发按钮自身的切换
     if (target.closest('.video-fav')) {
@@ -1286,6 +1296,7 @@
   let prefetchGen = 0;
   let fetchCacheInstalled = false;
   let dialogDirty = false;
+  let favMutation = null;
 
   function rawFetch(input, init) {
     return nativeFetch ? nativeFetch(input, init) : window.fetch(input, init);
@@ -1366,7 +1377,50 @@
     prefetchState.text = '';
     prefetchState.time = 0;
     prefetchPending = null;
-    prefetchFavFolders(true);
+    return prefetchFavFolders(true);
+  }
+
+  function patchFolderFavState(aid, ids, faved) {
+    if (!prefetchState.text || prefetchState.aid !== String(aid)) return;
+    try {
+      const json = JSON.parse(prefetchState.text);
+      const list = json && json.data && json.data.list;
+      if (!Array.isArray(list)) return;
+      const idSet = new Set((ids || []).map(String));
+      let changed = false;
+      for (const f of list) {
+        if (f && idSet.has(String(f.id))) {
+          const val = faved ? 1 : 0;
+          if (f.fav_state !== val) {
+            f.fav_state = val;
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        prefetchState.text = JSON.stringify(json);
+        prefetchState.time = Date.now();
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+  }
+
+  function beginFavMutation(aid) {
+    if (favMutation) endFavMutation();
+    let resolve;
+    const promise = new Promise((r) => {
+      resolve = r;
+    });
+    favMutation = { aid: String(aid || ''), promise, resolve, done: false };
+  }
+
+  function endFavMutation() {
+    if (favMutation && !favMutation.done) {
+      favMutation.done = true;
+      favMutation.resolve();
+    }
+    favMutation = null;
   }
 
   function installFetchCache() {
@@ -1391,59 +1445,51 @@
       }
       const origCall = () => nativeFetch(input, init);
 
-      if (prefetchState.text && (!reqAid || reqAid === prefetchState.aid)) {
-        const text = prefetchState.text;
-        if (Date.now() - prefetchState.time > 30000) prefetchFavFolders(true);
-        return Promise.resolve(makeCachedResponse(text));
-      }
-      if (prefetchPending && reqAid && prefetchPending.aid === reqAid) {
-        const pending = prefetchPending.promise;
-        return pending.then((ok) => {
-          if (ok && prefetchState.text && prefetchState.aid === reqAid) {
-            return makeCachedResponse(prefetchState.text);
-          }
-          return origCall().then((res) => {
-            try {
-              if (res && res.ok) {
-                res
-                  .clone()
-                  .text()
-                  .then((text) => {
-                    if (validFolderJson(text)) {
-                      prefetchState.aid = reqAid || String(getAid() || '');
-                      prefetchState.text = text;
-                      prefetchState.time = Date.now();
-                    }
-                  })
-                  .catch(() => {});
-              }
-            } catch (e) {
-              /* 忽略 */
-            }
-            return res;
-          });
-        });
-      }
-      return origCall().then((res) => {
-        try {
-          if (res && res.ok) {
-            res
-              .clone()
-              .text()
-              .then((text) => {
-                if (validFolderJson(text)) {
-                  prefetchState.aid = reqAid || String(getAid() || '');
-                  prefetchState.text = text;
-                  prefetchState.time = Date.now();
-                }
-              })
-              .catch(() => {});
-          }
-        } catch (e) {
-          /* 忽略 */
+      const serveFolders = () => {
+        if (prefetchState.text && (!reqAid || reqAid === prefetchState.aid)) {
+          const text = prefetchState.text;
+          if (Date.now() - prefetchState.time > 30000) prefetchFavFolders(true);
+          return Promise.resolve(makeCachedResponse(text));
         }
-        return res;
-      });
+        if (prefetchPending && reqAid && prefetchPending.aid === reqAid) {
+          const pending = prefetchPending.promise;
+          return pending.then((ok) => {
+            if (ok && prefetchState.text && prefetchState.aid === reqAid) {
+              return makeCachedResponse(prefetchState.text);
+            }
+            return origCallWithCache();
+          });
+        }
+        return origCallWithCache();
+      };
+
+      const origCallWithCache = () =>
+        origCall().then((res) => {
+          try {
+            if (res && res.ok) {
+              res
+                .clone()
+                .text()
+                .then((text) => {
+                  if (validFolderJson(text)) {
+                    prefetchState.aid = reqAid || String(getAid() || '');
+                    prefetchState.text = text;
+                    prefetchState.time = Date.now();
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch (e) {
+            /* 忽略 */
+          }
+          return res;
+        });
+
+      // E 键收藏 / 取消进行中：等收藏结果与缓存刷新完成后再响应，避免打开收藏夹拿到旧状态
+      if (favMutation && (!reqAid || favMutation.aid === reqAid)) {
+        return favMutation.promise.then(serveFolders);
+      }
+      return serveFolders();
     };
   }
 
@@ -1474,6 +1520,15 @@
     btn.classList.toggle('bfe-unfaved', !faved);
   }
 
+  let pendingFav = null;
+
+  function setPendingFav(faved, holdMs) {
+    const aid = getAid();
+    if (!aid) return;
+    pendingFav = { aid: String(aid), faved: !!faved, until: Date.now() + (holdMs || 8000) };
+    updateFavButton(!!faved);
+  }
+
   let syncFavPending = false;
   async function syncFavButton() {
     if (syncFavPending) return;
@@ -1481,7 +1536,20 @@
     if (!aid) return;
     syncFavPending = true;
     try {
-      updateFavButton(await fetchFavoured(aid));
+      const serverFaved = await fetchFavoured(aid);
+      if (pendingFav && pendingFav.aid === String(aid) && Date.now() < pendingFav.until) {
+        if (serverFaved === pendingFav.faved) {
+          pendingFav = null;
+          updateFavButton(serverFaved);
+        } else {
+          // 服务器状态短时未同步：保留本次操作后的星标状态，稍后继续对齐
+          updateFavButton(pendingFav.faved);
+          setTimeout(syncFavButton, 1000);
+        }
+      } else {
+        if (pendingFav && pendingFav.aid === String(aid)) pendingFav = null;
+        updateFavButton(serverFaved);
+      }
     } catch (e) {
       /* 忽略 */
     } finally {
@@ -1499,6 +1567,8 @@
       return;
     }
     quickPending = true;
+    beginFavMutation(aid);
+    let refreshPromise = null;
     try {
       const favoured = await fetchFavoured(aid);
       const list = await fetchFavFolders(aid);
@@ -1510,6 +1580,7 @@
       body.set('rid', String(aid));
       body.set('type', '2');
       body.set('csrf', csrf);
+      let changedIds = [];
       if (favoured) {
         let ids = list.filter((f) => f && f.fav_state).map((f) => f.id);
         if (!ids.length && def) ids = [def.id];
@@ -1517,6 +1588,7 @@
           showToast('未找到所在收藏夹');
           return;
         }
+        changedIds = ids;
         body.set('add_media_ids', '');
         body.set('del_media_ids', ids.join(','));
       } else {
@@ -1524,6 +1596,7 @@
           showToast('未找到默认收藏夹');
           return;
         }
+        changedIds = [def.id];
         body.set('add_media_ids', String(def.id));
         body.set('del_media_ids', '');
       }
@@ -1535,12 +1608,16 @@
       });
       const json = await res.json();
       if (json && json.code === 0) {
-        updateFavButton(!favoured);
+        setPendingFav(!favoured);
         showToast(favoured ? '已取消收藏' : '已收藏到默认收藏夹');
         // 稍后再与服务器状态对齐一次，避免星标颜色残留
         setTimeout(syncFavButton, 600);
-        // 收藏状态变化后刷新收藏夹缓存
-        refreshFolderCacheSoon();
+        // 收藏状态变化后刷新收藏夹缓存；接口短时间可能尚未同步，先按本次操作回写选中状态
+        const nextFaved = !favoured;
+        refreshPromise = refreshFolderCacheSoon().then(() => {
+          patchFolderFavState(aid, changedIds, nextFaved);
+          setTimeout(() => prefetchFavFolders(true), 1500);
+        });
       } else {
         showToast((favoured ? '取消收藏失败：' : '收藏失败：') + ((json && json.message) || '未知错误'));
       }
@@ -1548,6 +1625,8 @@
       showToast('操作失败，请稍后再试');
     } finally {
       quickPending = false;
+      if (refreshPromise) refreshPromise.then(endFavMutation, endFavMutation);
+      else endFavMutation();
     }
   }
 
