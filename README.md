@@ -8,7 +8,7 @@
 | 项目        | 内容                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | 脚本名称    | B站收藏交互优化                                                                                                               |
-| 当前版本    | v0.4.0                                                                                                                        |
+| 当前版本    | v0.5.0                                                                                                                        |
 | 作者        | 羊阿闹                                                                                                                        |
 | GitHub 仓库 | [https://github.com/Natsusomekeishi/bilibili-favorites-enhance](https://github.com/Natsusomekeishi/bilibili-favorites-enhance) |
 | B 站主页    | [https://space.bilibili.com/23785358](https://space.bilibili.com/23785358)                                                     |
@@ -20,11 +20,12 @@
 ## 功能
 
 - 收藏弹窗去遮罩并移至右侧弹幕列表控件位置，与控件左右 / 顶部对齐、底部对齐视频底边；宽屏模式不触发，浏览器窗口变小时自动收缩
-- 卡片视图（默认开启）：收藏夹以「首字 + 名称」卡片展示，支持多选与 2 / 3 / 4 列（默认 3 列），悬停显示数量 / 上限与完整名称；已满收藏夹置灰不可选，可显示「满」标记
-- 外观设置：隐藏标题首字、卡片圆角、确定键圆角均可独立开关
+- 后台预加载收藏夹数据，打开收藏夹不再卡顿；收藏控件滚出视野时隐藏面板且不回退原版弹窗
+- 卡片视图（默认开启）：收藏夹以「首字 + 名称」卡片展示，支持多选与 2 / 3 / 4 列（默认 3 列），悬停显示数量 / 上限与完整名称；私密收藏夹标题前显示灰色「私密」标签，已满收藏夹置灰不可选并可显示「满」标记
+- 外观设置：隐藏首字（默认收藏夹除外）、私密标签、卡片圆角、确定键圆角、BewlyBewly 昼夜适配均可独立开关
 - E 键可选：一键默认收藏 / 再按取消全部收藏（默认）、打开收藏夹 / 再按保存并关闭、不触发；操作后在页面上方提示
 - 收藏后星标变蓝、取消后恢复灰色；弹窗打开时再点收藏按钮或按 `Esc` / 点击外部可关闭
-- 弹窗左上角齿轮进入插件设置（版本、开发者、E 键与卡片选项）
+- 弹窗左上角齿轮进入插件设置（版本、开发者、E 键与卡片选项），底部可一键恢复默认
 
 ## 安装
 
@@ -37,11 +38,14 @@
 ## 开发说明
 
 - 脚本入口：`bilibili-favorites-enhance.user.js`
-- 设置保存在 `localStorage`：`bfe:ekey-mode`（`quick` / `open` / `none`）、`bfe:card-view`、`bfe:hide-char`、`bfe:full-badge`、`bfe:card-rounded`、`bfe:btn-rounded`、`bfe:card-cols`（`2` / `3` / `4`，默认 `3`）
+- 设置保存在 `localStorage`：`bfe:ekey-mode`（`quick` / `open` / `none`）、`bfe:card-view`、`bfe:hide-char`、`bfe:private-badge`、`bfe:bewly-adapt`、`bfe:full-badge`、`bfe:card-rounded`、`bfe:btn-rounded`、`bfe:card-cols`（`2` / `3` / `4`，默认 `3`）
 - 调试：浏览器控制台执行 `BiliFavEnhance.tick()`、`BiliFavEnhance.dialog`、`BiliFavEnhance.ekeyMode`、`BiliFavEnhance.settings`
 - 实现：给 `<html>` 加 `bfe-fav-on` 类 + CSS 变量（`--bfe-fav-top` / `--bfe-fav-left` / `--bfe-fav-width` / `--bfe-fav-content-h`），用 `:has(.collection-m-exp)` 精确定位收藏弹窗
 - 宽屏判断：`.bpx-player-container[data-screen]` 非 `normal`、`#bilibili-player` 宽屏类名，或弹幕控件不可见时跳过
-- 卡片视图：`augmentCardView` 给每个收藏夹 `<label>` 注入 `.bfe-card-top` 首字、`.bfe-card-name` 去首字标题并标记 `bfe-selected` / `bfe-full`；首字用 `Intl.Segmenter` 按字素截取，完整适配 emoji；卡片顶部固定高度按 4 列时的方形高度计算；数量与全名通过 `showTip` 跟随鼠标显示
+- 卡片视图：`augmentCardView` 给每个收藏夹 `<label>` 写入 `data-bfe-char`（伪元素显示首字）、标记 `bfe-selected` / `bfe-full` / `bfe-private` / `bfe-keep-char`；私密标签由 `.fav-info::before` 绘制；隐藏首字通过裁剪 `.fav-title` 文本实现并保留 `title` 全名；首字用 `Intl.Segmenter` 按字素截取，完整适配 emoji；卡片顶部固定高度按 4 列时的方形高度计算；数量与全名通过 `showTip` 跟随鼠标显示
+- 后台预加载：启动后请求 `x/v3/fav/folder/created/list-all?type=2&rid=&up_mid=` 缓存 JSON；拦截 B 站弹窗的 `fetch` 请求直接返回缓存，收藏/关闭弹窗后或定时后台刷新；`BiliFavEnhance.prefetch()`、`BiliFavEnhance.folderCache` 可调试
+- 滚动隐藏：收藏控件（`.danmaku-box`）滚出视野或暂不可用时保持 `bfe-fav-on` 并添加 `bfe-fav-out` 隐藏弹窗，不回退原版、不关闭打开状态，上滑后恢复
+- BewlyBewly 适配：检测 `html.dark` / `html.bili_dark` / `body.dark` / `#bewly.dark` 等标记与 `global.themeChange` 事件，切换 `bfe-bewly-dark` 类并套用 `--bew-*` 变量深色样式
 - 已满判断：收藏夹项带 `disable` 类，或 `数量/上限` 达到上限；未选中时拦截点击，已选中的允许取消；「满」标记由 `label.bfe-full::before` 绘制，受 `bfe-full-badge` 开关控制
 - 高度限制：面板内容高度按「视频底部 - 面板顶部」与浏览器视口剩余高度取较小值，窗口变小时自动收缩，内部滚动
 - E 键一键默认收藏：`x/v2/fav/video/favoured` 判断是否已收藏，`x/v3/fav/folder/created/list-all?type=2&rid=` 取默认收藏夹（`attr === 0`）与已收藏的收藏夹（`fav_state`），`x/v3/fav/resource/deal` 添加或取消收藏（取消时移除全部已收藏的收藏夹）；接口请求禁用缓存
@@ -56,6 +60,16 @@
 - `LICENSE` —— GPL-3.0 开源协议全文
 
 ## 更新日志
+
+### v0.5.0
+
+- 后台预加载收藏夹数据并在打开时直接复用缓存，消除初次打开或隔段时间打开的卡顿；收藏 / 关闭弹窗后及定时后台刷新缓存
+- 新增私密收藏夹标签：卡片标题前显示灰色小矩形「私密」，公开收藏夹不显示；设置中可开关「私密标签」
+- 第一个且名为默认收藏夹（或默认文件夹）的收藏夹不隐藏首字，无论是否私密
+- 设置页面底部新增居中「恢复默认」按钮：与确定键同样式、始终半圆，一键恢复全部默认配置并清除本地设置
+- 新增「BewlyBewly 适配」开关（默认开启）：适配 BewlyBewly 昼夜切换样式，覆盖弹窗、卡片、私密标签、设置面板、下拉框、恢复默认按钮、提示与收藏星标等；监听主题变化即时切换
+- 页面下滑使收藏控件滚出视野时隐藏面板且不回退原版带遮罩弹窗、不关闭已打开的面板，上滑后恢复显示
+- 优化实现：卡片首字与私密标签改用 CSS 伪元素，不向 Vue 管理的列表节点注入子元素；隐藏首字仅裁剪标题显示文本，保留完整 `title` 供悬停查看
 
 ### v0.4.0
 

@@ -2,8 +2,8 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      0.4.0
-// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、每行个数/已满标记/圆角设置、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存。
+// @version      0.5.0
+// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、私密标签、每行个数/已满标记/圆角设置、后台预加载收藏夹、BewlyBewly 昼夜适配、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
@@ -24,14 +24,18 @@
  * 仓库：https://github.com/Natsusomekeishi/bilibili-favorites-enhance
  * 协议：GPL-3.0-or-later
  *
- * v0.4.0 功能：
+ * 功能：
  *   · 去掉视频页收藏弹窗的全屏变暗遮罩，视频保持清晰可操作
  *   · 收藏夹面板移到右侧弹幕列表控件位置：左右、上边缘与弹幕控件对齐，底部与视频底部对齐
  *   · 打开弹窗无原版居中一帧闪烁；加载完成前不露出「新建收藏夹」按钮
  *   · 宽屏 / 网页全屏 / 全屏等模式不做改动
+ *   · 后台预加载收藏夹数据并在打开时直接复用，消除初次 / 隔段时间打开的卡顿
  *   · 卡片视图（默认开启）：收藏夹以「首字方形 + 名称矩形」卡片展示，可多选（选中整框蓝色）
  *   · 悬停卡片显示 数量/上限，悬停名称显示完整收藏夹名；已满收藏夹变浅不可选，可开启「满」标记
- *   · 设置可调每行卡片个数（2~4，默认 3）、隐藏首字、已满标记、卡片圆角（默认开）、确定键圆角（默认开）
+ *   · 私密收藏夹在标题前显示灰色「私密」小标签（可开关）；名为默认收藏夹的第一个收藏夹不隐藏首字
+ *   · 设置可调每行卡片个数（2~4，默认 3）、隐藏首字、私密标签、已满标记、卡片圆角（默认开）、确定键圆角（默认开）、BewlyBewly 适配（默认开）
+ *   · 适配 BewlyBewly 昼夜样式（弹窗、卡片、设置、按钮、提示等）；设置页底部提供「恢复默认」
+ *   · 页面下滑使收藏控件滚出视野时隐藏面板且不回退原版弹窗，上滑后恢复并保留打开状态
  *   · E 键可设为：一键收藏/取消全部收藏（默认，联动星标）/ 打开收藏夹（再按关闭并保存）/ 不触发
  *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置、卡片视图设置）
  *   · 弹窗打开时再点收藏按钮等同点击外部，直接关闭
@@ -40,18 +44,23 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
   const REPO_URL = 'https://github.com/Natsusomekeishi/bilibili-favorites-enhance';
 
+  const nativeFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
+
   const ON_CLASS = 'bfe-fav-on';
+  const OUT_CLASS = 'bfe-fav-out';
   const STYLE_ID = 'bfe-style';
   const EKEY_KEY = 'bfe:ekey-mode';
   const EKEY_MODES = ['open', 'quick', 'none'];
   const DEFAULT_EKEY_MODE = 'quick';
   const CARDVIEW_KEY = 'bfe:card-view';
   const HIDECHAR_KEY = 'bfe:hide-char';
+  const PRIVATEBADGE_KEY = 'bfe:private-badge';
+  const BEWLY_KEY = 'bfe:bewly-adapt';
   const FULLBADGE_KEY = 'bfe:full-badge';
   const CARD_ROUND_KEY = 'bfe:card-rounded';
   const BTN_ROUND_KEY = 'bfe:btn-rounded';
@@ -219,10 +228,13 @@
       box-shadow: 0 0 0 2px rgba(0, 174, 236, .15);
     }
 
-    /* 卡片视图：收藏夹以「首字方形 + 名称矩形」卡片展示 */
-    .collection-m-exp .bfe-card-top {
-      display: none !important;
+    /* 收藏控件滚出视野时：隐藏面板但不还原原版弹窗，保留打开状态 */
+    html.${ON_CLASS}.bfe-fav-out .bili-dialog-m:has(.collection-m-exp) .bili-dialog-bomb {
+      visibility: hidden !important;
+      pointer-events: none !important;
     }
+
+    /* 卡片视图：收藏夹以「首字方形 + 名称矩形」卡片展示 */
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .content {
       padding: 10px 12px !important;
       box-sizing: border-box !important;
@@ -265,7 +277,8 @@
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > i {
       display: none !important;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .bfe-card-top {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label::before {
+      content: attr(data-bfe-char);
       position: relative;
       display: flex !important;
       align-items: center;
@@ -279,38 +292,47 @@
       flex: none;
     }
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-info {
-      display: block !important;
+      display: flex !important;
+      align-items: center;
+      gap: 4px;
       width: 100% !important;
+      max-width: none !important;
+      min-width: 0;
       min-height: 36px;
       padding: 7px 8px !important;
       box-sizing: border-box !important;
       background: #fff;
       flex: none;
     }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-info > i.personal {
+      display: none !important;
+    }
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-title {
       display: block !important;
-      width: 100% !important;
+      flex: 1 1 auto;
+      min-width: 0;
+      width: auto !important;
       font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       color: #18191c;
       white-space: nowrap !important;
       overflow: hidden !important;
       text-overflow: ellipsis !important;
     }
-    /* 隐藏标题首字：首字仍显示在卡片上方，下方标题去掉第一个字 */
-    .collection-m-exp .bfe-card-name {
-      display: none !important;
-    }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .group-list ul > li > label .fav-title {
-      display: none !important;
-    }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .group-list ul > li > label .bfe-card-name {
-      display: block !important;
-      width: 100% !important;
-      font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      color: #18191c;
-      white-space: nowrap !important;
-      overflow: hidden !important;
-      text-overflow: ellipsis !important;
+    /* 私密标签：标题前的灰色小矩形（伪元素实现，不向 Vue 节点注入子元素） */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-private-badge .group-list ul > li > label.bfe-private .fav-info::before {
+      content: "私密";
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      height: 16px;
+      padding: 0 4px;
+      box-sizing: border-box;
+      border-radius: 3px;
+      background: #9499a0;
+      color: #fff;
+      font: 600 10px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      white-space: nowrap;
     }
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > .count {
       display: none !important;
@@ -321,15 +343,14 @@
       background: #e6f7ff !important;
       box-shadow: 0 0 0 1px #00aeec inset;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .bfe-card-top {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected::before {
       background: linear-gradient(135deg, #00aeec, #37c1f2);
       color: #fff;
     }
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-info {
       background: #e6f7ff;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title,
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .bfe-card-name {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title {
       color: #00aeec;
     }
     /* 已满：整体变浅、无法选中 */
@@ -339,17 +360,17 @@
       background: #fafafa !important;
       box-shadow: none !important;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .bfe-card-top,
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full::before,
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .fav-info {
       opacity: .4;
       filter: grayscale(.4);
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .bfe-card-top {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full::before {
       background: #eef0f2;
       color: #9499a0;
     }
     /* 已满标记：左上角浅粉色「满」圆标（B站粉） */
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-full-badge .group-list ul > li > label.bfe-full::before {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-full-badge .group-list ul > li > label.bfe-full::after {
       content: "满";
       position: absolute;
       top: 5px;
@@ -433,6 +454,147 @@
     .bfe-switch input:checked + i { background: #00aeec; }
     .bfe-switch input:checked + i::after { transform: translateX(16px); }
 
+    /* 设置页底部「恢复默认」按钮：与确定键同尺寸，始终半圆 */
+    .bfe-reset-wrap {
+      display: flex;
+      justify-content: center;
+      padding: 14px 0 4px;
+    }
+    .bfe-reset-btn {
+      width: 160px;
+      height: 40px;
+      margin: 0;
+      padding: 0;
+      border: none;
+      border-radius: 999px !important;
+      background: #00aeec;
+      color: #fff;
+      font: 14px/21px "PingFang SC", HarmonyOS_Regular, "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      cursor: pointer;
+      transition: background .15s ease;
+    }
+    .bfe-reset-btn:hover { background: #33bdf0; }
+    .bfe-reset-btn:active { background: #009fd9; }
+
+    /* BewlyBewly 昼夜适配（仅开启适配且检测到深色时启用） */
+    html.bfe-bewly-dark .bfe-toast,
+    html.bfe-bewly-dark .bfe-tip {
+      background: var(--bew-elevated-solid, #2b2e33);
+      color: var(--bew-text-1, #f1f2f3);
+      border: 1px solid var(--bew-border-color, rgba(255, 255, 255, .12));
+      box-shadow: var(--bew-shadow-3, 0 8px 20px rgba(0, 0, 0, .45));
+    }
+    html.bfe-bewly-dark .collection-m-exp,
+    html.bfe-bewly-dark .collection-m-exp.bfe-settings,
+    html.bfe-fav-on.bfe-bewly-dark .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings {
+      background: var(--bew-content-solid, #1b1c1f) !important;
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp .title {
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp .bottom {
+      background: var(--bew-content-solid, #1b1c1f) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp .add-group .add-btn {
+      background: var(--bew-content-alt-solid, #232529) !important;
+      border-color: var(--bew-border-color, rgba(255, 255, 255, .12)) !important;
+      color: var(--bew-text-2, #c9cdd4) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label {
+      border-color: var(--bew-border-color, rgba(255, 255, 255, .12)) !important;
+      background: var(--bew-content-solid, #1e1f22) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label::before {
+      background: linear-gradient(135deg, #1b2830, #142129);
+      color: #35b8e8;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-info {
+      background: var(--bew-content-solid, #1e1f22) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-title {
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected {
+      border-color: #00aeec !important;
+      background: rgba(0, 174, 236, .16) !important;
+      box-shadow: 0 0 0 1px #00aeec inset;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected::before {
+      background: linear-gradient(135deg, #0092c7, #006e96);
+      color: #fff;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-info {
+      background: rgba(0, 174, 236, .1) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title {
+      color: #5cd0f5 !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full {
+      border-color: var(--bew-border-color, rgba(255, 255, 255, .12)) !important;
+      background: var(--bew-content-solid, #1a1b1e) !important;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full::before {
+      background: #24262a;
+      color: #7a7f87;
+    }
+    html.bfe-bewly-dark .collection-m-exp.bfe-cardview.bfe-private-badge .group-list ul > li > label.bfe-private .fav-info::before {
+      background: #5b6169;
+      color: #f1f2f3;
+    }
+    html.bfe-bewly-dark .bfe-settings-panel {
+      color-scheme: dark;
+    }
+    html.bfe-bewly-dark .bfe-info-cell {
+      background: var(--bew-content-alt-solid, #232529) !important;
+      border-color: var(--bew-border-color, rgba(255, 255, 255, .12)) !important;
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .bfe-info-cell:hover {
+      background: var(--bew-content-alt-solid-hover, #2d3036) !important;
+    }
+    html.bfe-bewly-dark .bfe-info-label {
+      color: var(--bew-text-3, #9499a0) !important;
+    }
+    html.bfe-bewly-dark .bfe-info-value {
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .bfe-set-row {
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .bfe-set-row > span:first-child {
+      color: var(--bew-text-2, #c9cdd4) !important;
+    }
+    html.bfe-bewly-dark .bfe-switch i {
+      background: #3a3d43;
+    }
+    html.bfe-bewly-dark .bfe-switch input:checked + i {
+      background: #00aeec;
+    }
+    html.bfe-bewly-dark .bfe-ekey-select,
+    html.bfe-bewly-dark .bfe-cols-select {
+      color-scheme: dark;
+      background-color: var(--bew-content-alt-solid, #232529) !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23c9cdd4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+      border-color: var(--bew-border-color, rgba(255, 255, 255, .12)) !important;
+      color: var(--bew-text-1, #f1f2f3) !important;
+    }
+    html.bfe-bewly-dark .bfe-ekey-select:hover,
+    html.bfe-bewly-dark .bfe-cols-select:hover {
+      background-color: var(--bew-content-alt-solid-hover, #2d3036) !important;
+      border-color: #4a4f57 !important;
+    }
+    html.bfe-bewly-dark .bfe-ekey-select:focus,
+    html.bfe-bewly-dark .bfe-cols-select:focus {
+      background-color: var(--bew-content-solid, #1e1f22) !important;
+      border-color: #00aeec !important;
+      box-shadow: 0 0 0 2px rgba(0, 174, 236, .22);
+    }
+    html.bfe-bewly-dark .video-fav.bfe-unfaved .video-fav-icon,
+    html.bfe-bewly-dark .video-fav.bfe-unfaved .video-fav-info {
+      color: #9499a0 !important;
+    }
+
     .bfe-toast {
       position: fixed;
       left: 50%;
@@ -503,11 +665,52 @@
   const settings = {
     cardView: readBool(CARDVIEW_KEY, true),
     hideChar: readBool(HIDECHAR_KEY, false),
+    privateBadge: readBool(PRIVATEBADGE_KEY, true),
+    bewlyAdapt: readBool(BEWLY_KEY, true),
     fullBadge: readBool(FULLBADGE_KEY, true),
     cardRounded: readBool(CARD_ROUND_KEY, true),
     btnRounded: readBool(BTN_ROUND_KEY, true),
     cols: readCols()
   };
+
+  function isBewlyDark() {
+    const root = document.documentElement;
+    const body = document.body;
+    if (
+      root.classList.contains('dark') ||
+      root.classList.contains('bili_dark') ||
+      (body && body.classList.contains('dark')) ||
+      !!document.querySelector('#bewly.dark')
+    ) {
+      return true;
+    }
+    const attr =
+      root.getAttribute('data-theme') ||
+      root.getAttribute('data-bewly-theme') ||
+      (body && body.getAttribute('data-theme')) ||
+      '';
+    if (/dark/i.test(attr)) return true;
+    if (/light/i.test(attr)) return false;
+    if (getCookie('theme_style') === 'dark') return true;
+    try {
+      const bg = getComputedStyle(body || root).backgroundColor;
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (m && (m[4] === undefined || Number(m[4]) > 0.1)) {
+        const lum = Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114;
+        if (lum < 80) return true;
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+    return false;
+  }
+
+  function updateBewlyTheme() {
+    const root = document.documentElement;
+    const adapt = !!settings.bewlyAdapt;
+    root.classList.toggle('bfe-bewly-adapt', adapt);
+    root.classList.toggle('bfe-bewly-dark', adapt && isBewlyDark());
+  }
 
   function getCookie(name) {
     const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -565,6 +768,7 @@
     }
     return {
       top: Math.round(dmRect.top),
+      dmBottom: Math.round(dmRect.bottom),
       left: Math.round(dmRect.left),
       width: Math.round(dmRect.width),
       bottom
@@ -652,15 +856,18 @@
       '</select></div>' +
       `<div class="bfe-set-row"><span>卡片视图</span>${makeSwitch('bfe-cardview-toggle', settings.cardView)}</div>` +
       `<div class="bfe-set-row"><span>隐藏首字</span>${makeSwitch('bfe-hidechar-toggle', settings.hideChar)}</div>` +
+      `<div class="bfe-set-row"><span>私密标签</span>${makeSwitch('bfe-privatebadge-toggle', settings.privateBadge)}</div>` +
       `<div class="bfe-set-row"><span>已满标记</span>${makeSwitch('bfe-fullbadge-toggle', settings.fullBadge)}</div>` +
       `<div class="bfe-set-row"><span>卡片圆角</span>${makeSwitch('bfe-cardround-toggle', settings.cardRounded)}</div>` +
       `<div class="bfe-set-row"><span>确定键圆角</span>${makeSwitch('bfe-btnround-toggle', settings.btnRounded)}</div>` +
+      `<div class="bfe-set-row"><span>BewlyBewly 适配</span>${makeSwitch('bfe-bewly-toggle', settings.bewlyAdapt)}</div>` +
       '<div class="bfe-set-row"><span>每行个数</span>' +
       '<select class="bfe-cols-select">' +
       '<option value="2">2 个</option>' +
       '<option value="3">3 个</option>' +
       '<option value="4">4 个</option>' +
-      '</select></div>';
+      '</select></div>' +
+      '<div class="bfe-reset-wrap"><button type="button" class="bfe-reset-btn">恢复默认</button></div>';
     const select = panel.querySelector('.bfe-ekey-select');
     select.value = ekeyMode;
     select.addEventListener('change', () => {
@@ -681,9 +888,11 @@
     };
     bindToggle('bfe-cardview-toggle', CARDVIEW_KEY, 'cardView');
     bindToggle('bfe-hidechar-toggle', HIDECHAR_KEY, 'hideChar');
+    bindToggle('bfe-privatebadge-toggle', PRIVATEBADGE_KEY, 'privateBadge');
     bindToggle('bfe-fullbadge-toggle', FULLBADGE_KEY, 'fullBadge');
     bindToggle('bfe-cardround-toggle', CARD_ROUND_KEY, 'cardRounded');
     bindToggle('bfe-btnround-toggle', BTN_ROUND_KEY, 'btnRounded');
+    bindToggle('bfe-bewly-toggle', BEWLY_KEY, 'bewlyAdapt');
     const colsSelect = panel.querySelector('.bfe-cols-select');
     colsSelect.value = String(settings.cols);
     colsSelect.addEventListener('change', () => {
@@ -695,6 +904,36 @@
         /* 忽略 */
       }
       tick();
+    });
+    const resetBtn = panel.querySelector('.bfe-reset-btn');
+    resetBtn.addEventListener('click', () => {
+      ekeyMode = DEFAULT_EKEY_MODE;
+      settings.cardView = true;
+      settings.hideChar = false;
+      settings.privateBadge = true;
+      settings.bewlyAdapt = true;
+      settings.fullBadge = true;
+      settings.cardRounded = true;
+      settings.btnRounded = true;
+      settings.cols = DEFAULT_CARD_COLS;
+      try {
+        [EKEY_KEY, CARDVIEW_KEY, HIDECHAR_KEY, PRIVATEBADGE_KEY, BEWLY_KEY, FULLBADGE_KEY, CARD_ROUND_KEY, BTN_ROUND_KEY, COLS_KEY].forEach((k) =>
+          localStorage.removeItem(k)
+        );
+      } catch (e) {
+        /* 忽略 */
+      }
+      select.value = ekeyMode;
+      panel.querySelector('.bfe-cardview-toggle').checked = settings.cardView;
+      panel.querySelector('.bfe-hidechar-toggle').checked = settings.hideChar;
+      panel.querySelector('.bfe-privatebadge-toggle').checked = settings.privateBadge;
+      panel.querySelector('.bfe-fullbadge-toggle').checked = settings.fullBadge;
+      panel.querySelector('.bfe-cardround-toggle').checked = settings.cardRounded;
+      panel.querySelector('.bfe-btnround-toggle').checked = settings.btnRounded;
+      panel.querySelector('.bfe-bewly-toggle').checked = settings.bewlyAdapt;
+      colsSelect.value = String(settings.cols);
+      tick();
+      showToast('已恢复默认配置');
     });
     card.appendChild(panel);
   }
@@ -747,9 +986,12 @@
     return Array.from(s)[0] || '';
   }
 
+  const fullTitleCache = new WeakMap();
+
   function augmentCardView(card) {
     card.classList.toggle('bfe-cardview', settings.cardView);
     card.classList.toggle('bfe-hide-char', settings.hideChar);
+    card.classList.toggle('bfe-private-badge', settings.privateBadge);
     card.classList.toggle('bfe-full-badge', settings.fullBadge);
     card.classList.toggle('bfe-card-rounded', settings.cardRounded);
     card.classList.toggle('bfe-btn-rounded', settings.btnRounded);
@@ -769,43 +1011,43 @@
     if (!settings.cardView) return;
 
     const labels = card.querySelectorAll('.group-list ul > li > label');
+    let index = 0;
     for (const label of labels) {
+      const isFirst = index++ === 0;
       const titleEl = label.querySelector('.fav-title');
       const countEl = label.querySelector('.count');
       const input = label.querySelector('input[type="checkbox"]');
-      const title = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent || '').trim() : '';
+      const infoEl = label.querySelector('.fav-info');
+      // 清理旧版本注入的可见子节点，保持 Vue 管理的 DOM 结构干净
+      label.querySelectorAll(':scope > .bfe-card-top, :scope > .bfe-card-count').forEach((n) => n.remove());
+      if (infoEl) {
+        infoEl.querySelectorAll(':scope > .bfe-card-name, :scope > .bfe-private-tag').forEach((n) => n.remove());
+      }
+      const attrTitle = titleEl ? titleEl.getAttribute('title') : '';
+      const fullTitle = (attrTitle || fullTitleCache.get(label) || (titleEl && titleEl.textContent) || '').trim();
+      if (titleEl && fullTitle && !fullTitleCache.has(label)) fullTitleCache.set(label, fullTitle);
+      const title = fullTitle;
       const countFull = countEl ? countEl.textContent.trim() : '';
       const m = countFull.match(/^(\d+)\s*\/\s*(\d+)$/);
       const full = label.classList.contains('disable') || !!(m && Number(m[1]) >= Number(m[2]));
+      const isPrivate =
+        !!(infoEl && infoEl.querySelector('i.personal')) ||
+        !!(infoEl && /\[私密\]/.test(infoEl.textContent || ''));
+      const isDefaultFirst = isFirst && (title === '默认收藏夹' || title === '默认文件夹');
 
       label.classList.toggle('bfe-full', full);
       label.classList.toggle('bfe-selected', !!(input && input.checked));
+      label.classList.toggle('bfe-private', isPrivate);
+      label.classList.toggle('bfe-keep-char', isDefaultFirst);
 
-      let top = label.querySelector(':scope > .bfe-card-top');
-      if (!top) {
-        top = document.createElement('span');
-        top.className = 'bfe-card-top';
-        label.insertBefore(top, label.firstChild);
-      }
       const ch = firstGrapheme(title);
-      if (top.textContent !== ch) top.textContent = ch;
+      if (label.getAttribute('data-bfe-char') !== ch) label.setAttribute('data-bfe-char', ch);
 
-      let nameEl = label.querySelector(':scope > .fav-info > .bfe-card-name');
-      if (!nameEl) {
-        const infoEl = label.querySelector('.fav-info');
-        if (infoEl) {
-          nameEl = document.createElement('span');
-          nameEl.className = 'bfe-card-name';
-          infoEl.appendChild(nameEl);
-        }
+      if (titleEl) {
+        const shownTitle =
+          settings.hideChar && !isDefaultFirst ? title.slice(ch.length).replace(/^\s+/, '') : title;
+        if (titleEl.textContent !== shownTitle) titleEl.textContent = shownTitle;
       }
-      if (nameEl) {
-        const restTitle = title.slice(ch.length).replace(/^\s+/, '');
-        if (nameEl.textContent !== restTitle) nameEl.textContent = restTitle;
-      }
-
-      const oldCount = label.querySelector(':scope > .bfe-card-count');
-      if (oldCount) oldCount.remove();
     }
   }
 
@@ -862,17 +1104,50 @@
 
   /* ---------------------------------- 布局 ---------------------------------- */
 
+  function handleDialogClosed() {
+    const hadDialog = !!activeCard;
+    if (activeCard) {
+      resetSettingsView(activeCard);
+      syncFavButton();
+    }
+    if (dialogDirty) refreshFolderCacheSoon();
+    else if (hadDialog) prefetchFavFolders(false);
+    dialogDirty = false;
+    activeMask = null;
+    activeCard = null;
+    lastAnchorKey = '';
+  }
+
   function applyLayout() {
     const anchor = getAnchor();
     if (!anchor) {
-      setRootClass(false);
-      if (activeCard) {
-        resetSettingsView(activeCard);
-        syncFavButton();
+      const dlgNow = !isWidescreen() ? getFavoriteDialog() : null;
+      if (dlgNow) {
+        // 滚动导致收藏控件不可见 / 宽屏外的暂时不可用：保持打开状态，仅隐藏面板，绝不回退原版
+        setRootClass(true);
+        document.documentElement.classList.add(OUT_CLASS);
+        activeMask = dlgNow.mask;
+        activeCard = dlgNow.card;
+        ensureGear(dlgNow.card);
+        augmentCardView(dlgNow.card);
+        return;
       }
-      activeMask = null;
-      activeCard = null;
-      lastAnchorKey = '';
+      setRootClass(false);
+      document.documentElement.classList.remove(OUT_CLASS);
+      handleDialogClosed();
+      return;
+    }
+
+    const dlgPre = getFavoriteDialog();
+    const outOfView = anchor.dmBottom <= 0 || anchor.top >= window.innerHeight;
+    if (dlgPre && !isWidescreen() && outOfView) {
+      // 收藏控件已滚出视野：不显示任何收藏控件，但保留打开状态与设置视图
+      setRootClass(true);
+      document.documentElement.classList.add(OUT_CLASS);
+      activeMask = dlgPre.mask;
+      activeCard = dlgPre.card;
+      ensureGear(dlgPre.card);
+      augmentCardView(dlgPre.card);
       return;
     }
 
@@ -885,19 +1160,18 @@
       lastAnchorKey = key;
     }
     setRootClass(true);
+    document.documentElement.classList.remove(OUT_CLASS);
 
     const dlg = getFavoriteDialog();
     if (!dlg) {
-      if (activeCard) {
-        resetSettingsView(activeCard);
-        syncFavButton();
-      }
-      activeMask = null;
-      activeCard = null;
+      handleDialogClosed();
       return;
     }
 
-    if (activeCard && activeCard !== dlg.card) resetSettingsView(activeCard);
+    if (!activeCard || activeCard !== dlg.card) {
+      resetSettingsView(activeCard);
+      dialogDirty = false;
+    }
     activeMask = dlg.mask;
     activeCard = dlg.card;
     ensureGear(dlg.card);
@@ -927,6 +1201,7 @@
   }
 
   function tick() {
+    updateBewlyTheme();
     ensureStyle();
     applyLayout();
   }
@@ -1003,8 +1278,177 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
+  /* ---------------------------------- 收藏夹后台预加载 ---------------------------------- */
+
+  const FAV_FOLDERS_PATH = '/x/v3/fav/folder/created/list-all';
+  const prefetchState = { aid: null, text: '', time: 0 };
+  let prefetchPending = null;
+  let prefetchGen = 0;
+  let fetchCacheInstalled = false;
+  let dialogDirty = false;
+
+  function rawFetch(input, init) {
+    return nativeFetch ? nativeFetch(input, init) : window.fetch(input, init);
+  }
+
+  function getMid() {
+    const st = window.__INITIAL_STATE__;
+    return getCookie('DedeUserID') || (st && st.mid) || '';
+  }
+
+  function isFavFoldersUrl(url) {
+    try {
+      return new URL(url, location.href).pathname === FAV_FOLDERS_PATH;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function validFolderJson(text) {
+    try {
+      const json = JSON.parse(text);
+      return !!(json && json.code === 0 && json.data && Array.isArray(json.data.list));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function makeCachedResponse(text) {
+    return new Response(text, {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    });
+  }
+
+  function prefetchFavFolders(force) {
+    const aid = getAid();
+    const mid = getMid();
+    if (!aid || !mid || !nativeFetch) return Promise.resolve(false);
+    const key = String(aid);
+    if (!force && prefetchPending && prefetchPending.aid === key) return prefetchPending.promise;
+    if (!force && prefetchState.aid === key && prefetchState.text && Date.now() - prefetchState.time < 20000) {
+      return Promise.resolve(true);
+    }
+    const gen = prefetchGen;
+    const promise = (async () => {
+      try {
+        const res = await nativeFetch(
+          `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}&_=${Date.now()}`,
+          { credentials: 'include', cache: 'no-store' }
+        );
+        const text = await res.text();
+        if (gen === prefetchGen && validFolderJson(text)) {
+          prefetchState.aid = key;
+          prefetchState.text = text;
+          prefetchState.time = Date.now();
+          return true;
+        }
+      } catch (e) {
+        /* 忽略 */
+      }
+      return false;
+    })();
+    prefetchPending = { aid: key, promise };
+    promise.then(
+      () => {
+        if (prefetchPending && prefetchPending.promise === promise) prefetchPending = null;
+      },
+      () => {
+        if (prefetchPending && prefetchPending.promise === promise) prefetchPending = null;
+      }
+    );
+    return promise;
+  }
+
+  function refreshFolderCacheSoon() {
+    prefetchGen++;
+    prefetchState.text = '';
+    prefetchState.time = 0;
+    prefetchPending = null;
+    prefetchFavFolders(true);
+  }
+
+  function installFetchCache() {
+    if (fetchCacheInstalled || !nativeFetch) return;
+    fetchCacheInstalled = true;
+    window.fetch = function (input, init) {
+      let url = '';
+      try {
+        url = typeof input === 'string' ? input : input && input.url ? input.url : String(input);
+      } catch (e) {
+        url = '';
+      }
+      if (!isFavFoldersUrl(url)) return nativeFetch(input, init);
+      const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      if (method !== 'GET') return nativeFetch(input, init);
+
+      let reqAid = '';
+      try {
+        reqAid = new URL(url, location.href).searchParams.get('rid') || '';
+      } catch (e) {
+        reqAid = '';
+      }
+      const origCall = () => nativeFetch(input, init);
+
+      if (prefetchState.text && (!reqAid || reqAid === prefetchState.aid)) {
+        const text = prefetchState.text;
+        if (Date.now() - prefetchState.time > 30000) prefetchFavFolders(true);
+        return Promise.resolve(makeCachedResponse(text));
+      }
+      if (prefetchPending && reqAid && prefetchPending.aid === reqAid) {
+        const pending = prefetchPending.promise;
+        return pending.then((ok) => {
+          if (ok && prefetchState.text && prefetchState.aid === reqAid) {
+            return makeCachedResponse(prefetchState.text);
+          }
+          return origCall().then((res) => {
+            try {
+              if (res && res.ok) {
+                res
+                  .clone()
+                  .text()
+                  .then((text) => {
+                    if (validFolderJson(text)) {
+                      prefetchState.aid = reqAid || String(getAid() || '');
+                      prefetchState.text = text;
+                      prefetchState.time = Date.now();
+                    }
+                  })
+                  .catch(() => {});
+              }
+            } catch (e) {
+              /* 忽略 */
+            }
+            return res;
+          });
+        });
+      }
+      return origCall().then((res) => {
+        try {
+          if (res && res.ok) {
+            res
+              .clone()
+              .text()
+              .then((text) => {
+                if (validFolderJson(text)) {
+                  prefetchState.aid = reqAid || String(getAid() || '');
+                  prefetchState.text = text;
+                  prefetchState.time = Date.now();
+                }
+              })
+              .catch(() => {});
+          }
+        } catch (e) {
+          /* 忽略 */
+        }
+        return res;
+      });
+    };
+  }
+
   async function fetchFavoured(aid) {
-    const res = await fetch(`https://api.bilibili.com/x/v2/fav/video/favoured?aid=${encodeURIComponent(aid)}&_=${Date.now()}`, {
+    const res = await rawFetch(`https://api.bilibili.com/x/v2/fav/video/favoured?aid=${encodeURIComponent(aid)}&_=${Date.now()}`, {
       credentials: 'include',
       cache: 'no-store'
     });
@@ -1015,7 +1459,7 @@
   async function fetchFavFolders(aid) {
     const st = window.__INITIAL_STATE__;
     const mid = getCookie('DedeUserID') || (st && st.mid);
-    const res = await fetch(
+    const res = await rawFetch(
       `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}&_=${Date.now()}`,
       { credentials: 'include', cache: 'no-store' }
     );
@@ -1083,7 +1527,7 @@
         body.set('add_media_ids', String(def.id));
         body.set('del_media_ids', '');
       }
-      const res = await fetch('https://api.bilibili.com/x/v3/fav/resource/deal', {
+      const res = await rawFetch('https://api.bilibili.com/x/v3/fav/resource/deal', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -1095,6 +1539,8 @@
         showToast(favoured ? '已取消收藏' : '已收藏到默认收藏夹');
         // 稍后再与服务器状态对齐一次，避免星标颜色残留
         setTimeout(syncFavButton, 600);
+        // 收藏状态变化后刷新收藏夹缓存
+        refreshFolderCacheSoon();
       } else {
         showToast((favoured ? '取消收藏失败：' : '收藏失败：') + ((json && json.message) || '未知错误'));
       }
@@ -1111,6 +1557,7 @@
     if (!disabled) {
       submit.click();
       showToast('已保存收藏并关闭');
+      refreshFolderCacheSoon();
       // 原生提交未关闭弹窗时兜底关闭，保证「再按关闭并保存」一定关闭
       setTimeout(() => {
         const cur = getFavoriteDialog();
@@ -1163,15 +1610,37 @@
 
   function boot() {
     ensureStyle();
+    installFetchCache();
+    updateBewlyTheme();
     applyLayout();
     syncFavButton();
+    prefetchFavFolders(true);
 
     // 弹窗挂载瞬间先跑一次（微任务，早于首次绘制），避免闪出原版一帧
     const observer = new MutationObserver(scheduleTick);
     observer.observe(document.body, { childList: true, subtree: true });
+    const themeObserver = new MutationObserver(() => updateBewlyTheme());
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'data-bewly-theme']
+    });
+    if (document.body) {
+      themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+    }
+    window.addEventListener('global.themeChange', () => {
+      updateBewlyTheme();
+      tick();
+    });
 
     setInterval(tick, 250);
+    setInterval(() => {
+      if (!document.hidden) prefetchFavFolders(false);
+    }, 60000);
     window.addEventListener('resize', tick);
+    window.addEventListener('focus', () => prefetchFavFolders(false));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) prefetchFavFolders(false);
+    });
     window.addEventListener('scroll', tick, { capture: true, passive: true });
     window.addEventListener('scroll', hideTip, { capture: true, passive: true });
     document.addEventListener('click', onDocumentClick, true);
@@ -1180,7 +1649,10 @@
     document.addEventListener(
       'change',
       (e) => {
-        if (e.target instanceof Element && e.target.closest('.collection-m-exp')) tick();
+        if (e.target instanceof Element && e.target.closest('.collection-m-exp')) {
+          if (e.target.matches('.group-list input[type="checkbox"]')) dialogDirty = true;
+          tick();
+        }
       },
       true
     );
@@ -1206,6 +1678,10 @@
       },
       get settings() {
         return { ...settings };
+      },
+      prefetch: () => prefetchFavFolders(true),
+      get folderCache() {
+        return { aid: prefetchState.aid, fresh: !!prefetchState.text, age: prefetchState.time ? Date.now() - prefetchState.time : -1 };
       }
     };
   } catch (e) {
