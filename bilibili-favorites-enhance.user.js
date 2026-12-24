@@ -636,6 +636,11 @@
     if (!disabled) {
       submit.click();
       showToast('已保存收藏并关闭');
+      // 原生提交未关闭弹窗时兜底关闭，保证「再按关闭并保存」一定关闭
+      setTimeout(() => {
+        const cur = getFavoriteDialog();
+        if (cur) closeDialog(cur);
+      }, 300);
     } else {
       closeDialog(dlg);
       showToast('已关闭收藏夹');
