@@ -171,10 +171,10 @@
       font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       color: #18191c;
     }
-    .bfe-set-row + .bfe-set-row { border-top: 1px solid #f4f5f6; }
+
     .bfe-set-row > span:first-child {
       flex: none;
-      width: 64px;
+      white-space: nowrap;
       color: #61666d;
     }
     .bfe-set-row > .bfe-switch { margin-left: auto; }
