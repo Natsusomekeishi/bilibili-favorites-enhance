@@ -9,6 +9,7 @@
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
 // @updateURL    https://raw.githubusercontent.com/Natsusomekeishi/bilibili-favorites-enhance/main/bilibili-favorites-enhance.user.js
 // @downloadURL  https://raw.githubusercontent.com/Natsusomekeishi/bilibili-favorites-enhance/main/bilibili-favorites-enhance.user.js
+// @icon         https://www.bilibili.com/favicon.ico
 // @license      GPL-3.0-or-later
 // @match        *://www.bilibili.com/*
 // @match        *://space.bilibili.com/*
