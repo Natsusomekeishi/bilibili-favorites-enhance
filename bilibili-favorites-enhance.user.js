@@ -3,7 +3,7 @@
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @version      0.1.0
-// @description  优化 B 站视频页收藏弹窗：去掉全屏变暗遮罩，把收藏夹面板移动到弹幕列表控件位置（与其左右对齐、上边缘对齐、高度最多可增至原 1.5 倍），宽屏模式下不触发。
+// @description  优化 B 站视频页收藏弹窗：去掉全屏变暗遮罩，把收藏夹面板移到右侧弹幕列表控件位置（左右对齐、上边缘对齐、底部与视频底部对齐），宽屏模式下不触发。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
@@ -26,7 +26,7 @@
  *
  * v0.1.0 功能：
  *   · 去掉视频页收藏弹窗的全屏变暗遮罩，视频保持清晰可操作
- *   · 收藏夹面板移到右侧弹幕列表控件位置：左右与弹幕控件对齐、上边缘对齐，高度最多增加到原来的 1.5 倍
+ *   · 收藏夹面板移到右侧弹幕列表控件位置：左右、上边缘与弹幕控件对齐，底部与视频底部对齐
  *   · 样式通过 CSS 规则与 CSS 变量提前挂好，打开弹窗时不会闪出原版居中带遮罩的一帧
  *   · 宽屏 / 网页全屏 / 全屏等模式不做改动，保持 B 站原样
  *   · 保留原有交互；点击面板外区域或按 Esc 关闭（与原版点击遮罩关闭一致）
@@ -65,6 +65,7 @@
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp .add-group,
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp .add-btn {
       width: 100% !important;
+      box-sizing: border-box !important;
     }
   `;
 
