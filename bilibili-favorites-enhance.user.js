@@ -62,6 +62,10 @@
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp .content {
       height: var(--bfe-fav-content-h, 300px) !important;
     }
+    html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp .add-group,
+    html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp .add-btn {
+      width: 100% !important;
+    }
   `;
 
   let styleEl = null;
