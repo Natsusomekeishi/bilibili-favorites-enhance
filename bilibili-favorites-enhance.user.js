@@ -102,7 +102,7 @@
     return false;
   }
 
-  // 目标位置：与右侧弹幕列表控件（.danmaku-box）左右、上边缘对齐
+  // 目标位置：与右侧弹幕列表控件（.danmaku-box）左右、上边缘对齐，下边缘对齐播放器底部
   function getAnchor() {
     const dmBox = document.querySelector('.danmaku-box');
     if (!dmBox) return null;
@@ -110,10 +110,17 @@
     const dmRect = dmBox.getBoundingClientRect();
     if (dmRect.width < 10 || dmRect.height < 10) return null;
     if (isWidescreen()) return null;
+    let bottom = null;
+    const player = document.querySelector('.bpx-player-container, #bilibili-player');
+    if (player) {
+      const pr = player.getBoundingClientRect();
+      if (pr.height > 0) bottom = Math.round(pr.bottom);
+    }
     return {
       top: Math.round(dmRect.top),
       left: Math.round(dmRect.left),
-      width: Math.round(dmRect.width)
+      width: Math.round(dmRect.width),
+      bottom
     };
   }
 
@@ -159,7 +166,7 @@
       lastAnchorKey = '';
       return;
     }
-    const key = `${anchor.top}|${anchor.left}|${anchor.width}|${window.innerHeight}`;
+    const key = `${anchor.top}|${anchor.left}|${anchor.width}|${anchor.bottom}|${window.innerHeight}`;
     if (key !== lastAnchorKey) {
       const rootStyle = document.documentElement.style;
       rootStyle.setProperty('--bfe-fav-top', `${anchor.top}px`);
@@ -176,11 +183,15 @@
     }
     activeMask = dlg.mask;
 
-    // 高度最多可增至原来的 1.5 倍，并受视口可用高度限制
+    // 高度：下边缘对齐视频（播放器）底部；没有播放器信息时最多取原来的 1.5 倍
     const base = baseOf(dlg.card);
     const extra = base.cardH - base.contentH;
-    const maxTotal = base.cardH * 1.5;
-    let contentH = Math.round(maxTotal - extra);
+    let contentH;
+    if (anchor.bottom) {
+      contentH = anchor.bottom - anchor.top - extra;
+    } else {
+      contentH = Math.round(base.cardH * 1.5 - extra);
+    }
     const avail = window.innerHeight - anchor.top - 8 - extra;
     if (contentH > avail) contentH = Math.round(avail);
     if (contentH < base.contentH) contentH = base.contentH;
