@@ -9,6 +9,7 @@
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | 脚本名称    | B站收藏交互优化                                                                                                               |
 | 当前版本    | v1.0.0                                                                                                                        |
+| Greasy Fork | [https://greasyfork.org/zh-CN/scripts/612801](https://greasyfork.org/zh-CN/scripts/612801)                                     |
 | 作者        | 羊阿闹                                                                                                                        |
 | GitHub 仓库 | [https://github.com/Natsusomekeishi/bilibili-favorites-enhance](https://github.com/Natsusomekeishi/bilibili-favorites-enhance) |
 | B 站主页    | [https://space.bilibili.com/23785358](https://space.bilibili.com/23785358)                                                     |
@@ -28,6 +29,14 @@
 - 弹窗左上角齿轮进入插件设置（版本、开发者、E 键与卡片选项），底部可一键恢复默认
 
 ## 安装
+
+### 方式一：从 Greasy Fork 安装（推荐）
+
+1. 安装任意用户脚本管理器，例如 [Tampermonkey](https://www.tampermonkey.net/) 或 Violentmonkey。
+2. 打开 [Greasy Fork 脚本页](https://greasyfork.org/zh-CN/scripts/612801)，点击「安装此脚本」。
+3. 打开任意 B 站视频页（如 [https://www.bilibili.com/video/BV1xuUazTEKA](https://www.bilibili.com/video/BV1xuUazTEKA)），点击收藏按钮即可看到效果。
+
+### 方式二：从 GitHub 安装
 
 1. 安装任意用户脚本管理器，例如 [Tampermonkey](https://www.tampermonkey.net/) 或 Violentmonkey。
 2. 点击 [安装脚本](https://raw.githubusercontent.com/Natsusomekeishi/bilibili-favorites-enhance/main/bilibili-favorites-enhance.user.js)，在脚本管理器弹窗中点击「安装」。
@@ -62,6 +71,8 @@
 ## 更新日志
 
 ### v1.0.0
+
+- 已发布至 Greasy Fork：<https://greasyfork.org/zh-CN/scripts/612801>
 
 - 修复 E 键收藏 / 取消后立即打开收藏夹时，默认收藏夹未显示选中（蓝色）的问题：弹窗请求会等待收藏操作与缓存刷新完成，并按本次操作回写选中状态（应对接口短时延迟）
 - 修复在收藏夹弹窗勾选收藏夹并点「确定」后收藏星标未亮起的问题：点击确定时立即按勾选状态更新星标，并在服务器状态同步前保留该状态，避免延迟返回的旧状态覆盖
