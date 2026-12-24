@@ -2,8 +2,8 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      0.3.0
-// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持 E 键收藏/取消收藏与星标同步、E 键打开收藏夹并保存，弹窗内提供插件设置。
+// @version      0.4.0
+// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、每行个数/已满标记/圆角设置、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
@@ -24,20 +24,23 @@
  * 仓库：https://github.com/Natsusomekeishi/bilibili-favorites-enhance
  * 协议：GPL-3.0-or-later
  *
- * v0.3.0 功能：
+ * v0.4.0 功能：
  *   · 去掉视频页收藏弹窗的全屏变暗遮罩，视频保持清晰可操作
  *   · 收藏夹面板移到右侧弹幕列表控件位置：左右、上边缘与弹幕控件对齐，底部与视频底部对齐
  *   · 打开弹窗无原版居中一帧闪烁；加载完成前不露出「新建收藏夹」按钮
  *   · 宽屏 / 网页全屏 / 全屏等模式不做改动
+ *   · 卡片视图（默认开启）：收藏夹以「首字方形 + 名称矩形」卡片展示，可多选（选中整框蓝色）
+ *   · 悬停卡片显示 数量/上限，悬停名称显示完整收藏夹名；已满收藏夹变浅不可选，可开启「满」标记
+ *   · 设置可调每行卡片个数（2~4，默认 3）、隐藏首字、已满标记、卡片圆角（默认开）、确定键圆角（默认开）
  *   · E 键可设为：一键收藏/取消全部收藏（默认，联动星标）/ 打开收藏夹（再按关闭并保存）/ 不触发
- *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置）
+ *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置、卡片视图设置）
  *   · 弹窗打开时再点收藏按钮等同点击外部，直接关闭
  */
 
 (function () {
   'use strict';
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
   const REPO_URL = 'https://github.com/Natsusomekeishi/bilibili-favorites-enhance';
@@ -47,6 +50,14 @@
   const EKEY_KEY = 'bfe:ekey-mode';
   const EKEY_MODES = ['open', 'quick', 'none'];
   const DEFAULT_EKEY_MODE = 'quick';
+  const CARDVIEW_KEY = 'bfe:card-view';
+  const HIDECHAR_KEY = 'bfe:hide-char';
+  const FULLBADGE_KEY = 'bfe:full-badge';
+  const CARD_ROUND_KEY = 'bfe:card-rounded';
+  const BTN_ROUND_KEY = 'bfe:btn-rounded';
+  const COLS_KEY = 'bfe:card-cols';
+  const CARD_COLS = [2, 3, 4];
+  const DEFAULT_CARD_COLS = 3;
 
   const GEAR_SVG =
     '<svg viewBox="2 2 20 20" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.24-1.12.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.7 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.3-.06.61-.06.94s.02.64.06.94L2.82 14.16a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.39 1.05.7 1.63.94l.36 2.54a.5.5 0 0 0 .49.42h3.8a.5.5 0 0 0 .49-.42l.36-2.54c.58-.24 1.12-.55 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>';
@@ -123,6 +134,8 @@
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings .bfe-settings-panel {
       display: block;
       box-sizing: border-box;
+      max-height: calc(var(--bfe-fav-card-h, 427px) - 50px);
+      overflow-y: auto;
       padding: 6px 16px 20px;
     }
     .bfe-info-grid {
@@ -153,29 +166,259 @@
     .bfe-set-row {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       padding: 7px 0;
       font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       color: #18191c;
     }
+    .bfe-set-row + .bfe-set-row { border-top: 1px solid #f4f5f6; }
     .bfe-set-row > span:first-child {
       flex: none;
-      width: 60px;
+      width: 64px;
       color: #61666d;
     }
-    .bfe-ekey-select {
-      flex: 1;
-      min-width: 0;
+    .bfe-set-row > .bfe-switch { margin-left: auto; }
+    .bfe-ekey-select,
+    .bfe-cols-select {
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
       height: 30px;
-      padding: 0 6px;
+      padding: 0 28px 0 10px;
       border: 1px solid #e3e5e7;
-      border-radius: 6px;
-      background: #fff;
+      border-radius: 8px;
+      background-color: #f6f7f8;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%2361666d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      background-size: 12px 12px;
       color: #18191c;
       font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
     }
-    .bfe-ekey-select:focus { outline: none; border-color: #00a1d6; }
+    .bfe-ekey-select {
+      flex: 1 1 0;
+      min-width: 0;
+      margin-left: auto;
+    }
+    .bfe-cols-select {
+      width: 86px;
+      margin-left: auto;
+    }
+    .bfe-ekey-select:hover,
+    .bfe-cols-select:hover {
+      border-color: #c9cdd4;
+      background-color: #eef0f2;
+    }
+    .bfe-ekey-select:focus,
+    .bfe-cols-select:focus {
+      outline: none;
+      border-color: #00aeec;
+      background-color: #fff;
+      box-shadow: 0 0 0 2px rgba(0, 174, 236, .15);
+    }
+
+    /* 卡片视图：收藏夹以「首字方形 + 名称矩形」卡片展示 */
+    .collection-m-exp .bfe-card-top {
+      display: none !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .content {
+      padding: 10px 12px !important;
+      box-sizing: border-box !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul {
+      display: grid !important;
+      grid-template-columns: repeat(var(--bfe-cols, 2), minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      width: 100% !important;
+      margin: 0 0 10px !important;
+      padding: 0 !important;
+      align-content: start;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li {
+      display: block !important;
+      width: auto !important;
+      height: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      list-style: none !important;
+      min-width: 0;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label {
+      position: relative;
+      display: flex !important;
+      flex-direction: column;
+      width: 100% !important;
+      height: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      box-sizing: border-box !important;
+      border: 1.5px solid #e3e5e7;
+      border-radius: 4px;
+      background: #fff;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color .15s ease, background .15s ease, box-shadow .15s ease, opacity .15s ease;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > input,
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > i {
+      display: none !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .bfe-card-top {
+      position: relative;
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: var(--bfe-top-h, 74px);
+      background: linear-gradient(135deg, #e8f7fc, #d3effb);
+      color: #00aeec;
+      font: 600 var(--bfe-char-size, 34px)/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      user-select: none;
+      flex: none;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-info {
+      display: block !important;
+      width: 100% !important;
+      min-height: 36px;
+      padding: 7px 8px !important;
+      box-sizing: border-box !important;
+      background: #fff;
+      flex: none;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label .fav-title {
+      display: block !important;
+      width: 100% !important;
+      font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #18191c;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > .count {
+      display: none !important;
+    }
+    /* 隐藏收藏夹名称首字 */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .bfe-card-top {
+      font-size: 0 !important;
+    }
+    /* 选中（可多选）：整框蓝色 */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected {
+      border-color: #00aeec !important;
+      background: #e6f7ff !important;
+      box-shadow: 0 0 0 1px #00aeec inset;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .bfe-card-top {
+      background: linear-gradient(135deg, #00aeec, #37c1f2);
+      color: #fff;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-info {
+      background: #e6f7ff;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title {
+      color: #00aeec;
+    }
+    /* 已满：整体变浅、无法选中 */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full {
+      cursor: not-allowed !important;
+      border-color: #e3e5e7 !important;
+      background: #fafafa !important;
+      box-shadow: none !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .bfe-card-top,
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .fav-info {
+      opacity: .4;
+      filter: grayscale(.4);
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full .bfe-card-top {
+      background: #eef0f2;
+      color: #9499a0;
+    }
+    /* 已满标记：左上角浅粉色「满」圆标（B站粉） */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-full-badge .group-list ul > li > label.bfe-full::before {
+      content: "满";
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      z-index: 2;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      border-radius: 50%;
+      border: 1px solid #fbb6cb;
+      background: #fde4ec;
+      color: #fb7299;
+      font: 600 11px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      pointer-events: none;
+    }
+    /* 卡片圆角 / 确定键圆角：两个独立开关 */
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-card-rounded .group-list ul > li > label {
+      border-radius: 12px;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-btn-rounded .bottom .submit-move,
+    html.${ON_CLASS} .collection-m-exp.bfe-btn-rounded .bottom .btn {
+      border-radius: 999px !important;
+    }
+
+    /* 悬停提示：数量/上限、收藏夹全名 */
+    .bfe-tip {
+      position: fixed;
+      z-index: 2147483006;
+      max-width: 300px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, .82);
+      color: #fff;
+      font: 12px/1.45 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      white-space: normal;
+      word-break: break-word;
+      pointer-events: none;
+      display: none;
+    }
+    .bfe-tip.show { display: block; }
+
+    /* 设置项开关 */
+    .bfe-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 36px;
+      height: 20px;
+      flex: none;
+      cursor: pointer;
+    }
+    .bfe-switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      margin: 0;
+    }
+    .bfe-switch i {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #c9cdd4;
+      transition: background .15s ease;
+    }
+    .bfe-switch i::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+      transition: transform .15s ease;
+    }
+    .bfe-switch input:checked + i { background: #00aeec; }
+    .bfe-switch input:checked + i::after { transform: translateX(16px); }
 
     .bfe-toast {
       position: fixed;
@@ -214,6 +457,44 @@
   }
 
   let ekeyMode = readEKeyMode();
+
+  function readBool(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      if (v === '1') return true;
+      if (v === '0') return false;
+    } catch (e) {
+      /* 忽略 */
+    }
+    return fallback;
+  }
+
+  function writeBool(key, val) {
+    try {
+      localStorage.setItem(key, val ? '1' : '0');
+    } catch (e) {
+      /* 忽略 */
+    }
+  }
+
+  function readCols() {
+    try {
+      const n = Number(localStorage.getItem(COLS_KEY));
+      if (CARD_COLS.indexOf(n) !== -1) return n;
+    } catch (e) {
+      /* 忽略 */
+    }
+    return DEFAULT_CARD_COLS;
+  }
+
+  const settings = {
+    cardView: readBool(CARDVIEW_KEY, true),
+    hideChar: readBool(HIDECHAR_KEY, false),
+    fullBadge: readBool(FULLBADGE_KEY, true),
+    cardRounded: readBool(CARD_ROUND_KEY, true),
+    btnRounded: readBool(BTN_ROUND_KEY, true),
+    cols: readCols()
+  };
 
   function getCookie(name) {
     const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -335,6 +616,12 @@
     setTitleText(card, '添加到收藏夹');
   }
 
+  function makeSwitch(cls, checked, onChange) {
+    return (
+      `<label class="bfe-switch"><input type="checkbox" class="${cls}"${checked ? ' checked' : ''}><i></i></label>`
+    );
+  }
+
   function ensureSettingsPanel(card) {
     if (card.querySelector(':scope > .bfe-settings-panel')) return;
     const panel = document.createElement('div');
@@ -349,6 +636,17 @@
       '<option value="open">E键打开收藏夹（再按关闭并保存收藏）</option>' +
       '<option value="quick">E键一键默认收藏（再按取消全部收藏）</option>' +
       '<option value="none">不触发E键</option>' +
+      '</select></div>' +
+      `<div class="bfe-set-row"><span>卡片视图</span>${makeSwitch('bfe-cardview-toggle', settings.cardView)}</div>` +
+      `<div class="bfe-set-row"><span>隐藏首字</span>${makeSwitch('bfe-hidechar-toggle', settings.hideChar)}</div>` +
+      `<div class="bfe-set-row"><span>已满标记</span>${makeSwitch('bfe-fullbadge-toggle', settings.fullBadge)}</div>` +
+      `<div class="bfe-set-row"><span>卡片圆角</span>${makeSwitch('bfe-cardround-toggle', settings.cardRounded)}</div>` +
+      `<div class="bfe-set-row"><span>确定键圆角</span>${makeSwitch('bfe-btnround-toggle', settings.btnRounded)}</div>` +
+      '<div class="bfe-set-row"><span>每行个数</span>' +
+      '<select class="bfe-cols-select">' +
+      '<option value="2">2 个</option>' +
+      '<option value="3">3 个</option>' +
+      '<option value="4">4 个</option>' +
       '</select></div>';
     const select = panel.querySelector('.bfe-ekey-select');
     select.value = ekeyMode;
@@ -359,6 +657,31 @@
       } catch (e) {
         /* 忽略 */
       }
+    });
+    const bindToggle = (cls, key, prop) => {
+      const input = panel.querySelector('.' + cls);
+      input.addEventListener('change', () => {
+        settings[prop] = input.checked;
+        writeBool(key, input.checked);
+        tick();
+      });
+    };
+    bindToggle('bfe-cardview-toggle', CARDVIEW_KEY, 'cardView');
+    bindToggle('bfe-hidechar-toggle', HIDECHAR_KEY, 'hideChar');
+    bindToggle('bfe-fullbadge-toggle', FULLBADGE_KEY, 'fullBadge');
+    bindToggle('bfe-cardround-toggle', CARD_ROUND_KEY, 'cardRounded');
+    bindToggle('bfe-btnround-toggle', BTN_ROUND_KEY, 'btnRounded');
+    const colsSelect = panel.querySelector('.bfe-cols-select');
+    colsSelect.value = String(settings.cols);
+    colsSelect.addEventListener('change', () => {
+      const n = Number(colsSelect.value);
+      settings.cols = CARD_COLS.indexOf(n) !== -1 ? n : DEFAULT_CARD_COLS;
+      try {
+        localStorage.setItem(COLS_KEY, String(settings.cols));
+      } catch (e) {
+        /* 忽略 */
+      }
+      tick();
     });
     card.appendChild(panel);
   }
@@ -392,6 +715,122 @@
     });
     gear.addEventListener('mouseleave', () => gear.classList.remove('bfe-just-closed'));
     title.appendChild(gear);
+  }
+
+  /* ---------------------------------- 卡片视图 ---------------------------------- */
+
+  function firstGrapheme(text) {
+    const s = (text || '').trim();
+    if (!s) return '';
+    try {
+      if (window.Intl && Intl.Segmenter) {
+        const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        const first = seg.segment(s)[Symbol.iterator]().next();
+        if (!first.done) return first.value.segment;
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+    return Array.from(s)[0] || '';
+  }
+
+  function augmentCardView(card) {
+    card.classList.toggle('bfe-cardview', settings.cardView);
+    card.classList.toggle('bfe-hide-char', settings.hideChar);
+    card.classList.toggle('bfe-full-badge', settings.fullBadge);
+    card.classList.toggle('bfe-card-rounded', settings.cardRounded);
+    card.classList.toggle('bfe-btn-rounded', settings.btnRounded);
+    card.style.setProperty('--bfe-cols', String(settings.cols));
+    const content = card.querySelector('.content');
+    let innerW = 0;
+    if (content && content.clientWidth) {
+      const cs = getComputedStyle(content);
+      innerW =
+        content.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    }
+    if (!innerW) innerW = Math.max(0, (card.clientWidth || 350) - 24);
+    const topH = Math.max(48, Math.floor((innerW - 30) / 4) - 2);
+    card.style.setProperty('--bfe-top-h', `${topH}px`);
+    const charSize = settings.cols >= 4 ? 22 : settings.cols === 3 ? 28 : 34;
+    card.style.setProperty('--bfe-char-size', `${charSize}px`);
+    if (!settings.cardView) return;
+
+    const labels = card.querySelectorAll('.group-list ul > li > label');
+    for (const label of labels) {
+      const titleEl = label.querySelector('.fav-title');
+      const countEl = label.querySelector('.count');
+      const input = label.querySelector('input[type="checkbox"]');
+      const title = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent || '').trim() : '';
+      const countFull = countEl ? countEl.textContent.trim() : '';
+      const m = countFull.match(/^(\d+)\s*\/\s*(\d+)$/);
+      const full = label.classList.contains('disable') || !!(m && Number(m[1]) >= Number(m[2]));
+
+      label.classList.toggle('bfe-full', full);
+      label.classList.toggle('bfe-selected', !!(input && input.checked));
+
+      let top = label.querySelector(':scope > .bfe-card-top');
+      if (!top) {
+        top = document.createElement('span');
+        top.className = 'bfe-card-top';
+        label.insertBefore(top, label.firstChild);
+      }
+      const ch = firstGrapheme(title);
+      if (top.textContent !== ch) top.textContent = ch;
+
+      const oldCount = label.querySelector(':scope > .bfe-card-count');
+      if (oldCount) oldCount.remove();
+    }
+  }
+
+  let tipEl = null;
+  function hideTip() {
+    if (tipEl) tipEl.classList.remove('show');
+  }
+  function showTip(text, x, y) {
+    if (!tipEl || !tipEl.isConnected) {
+      tipEl = document.createElement('div');
+      tipEl.className = 'bfe-tip';
+      document.body.appendChild(tipEl);
+    }
+    if (tipEl.textContent !== text) tipEl.textContent = text;
+    tipEl.classList.add('show');
+    const pad = 8;
+    const w = tipEl.offsetWidth;
+    const h = tipEl.offsetHeight;
+    let left = x + 14;
+    let top = y + 16;
+    if (left + w > window.innerWidth - pad) left = x - 14 - w;
+    if (left < pad) left = pad;
+    if (top + h > window.innerHeight - pad) top = y - 12 - h;
+    if (top < pad) top = pad;
+    tipEl.style.left = `${left}px`;
+    tipEl.style.top = `${top}px`;
+  }
+
+  function onDocumentMouseMove(e) {
+    if (!document.documentElement.classList.contains(ON_CLASS)) {
+      hideTip();
+      return;
+    }
+    const target = e.target instanceof Element ? e.target : null;
+    const label = target ? target.closest('.collection-m-exp.bfe-cardview .group-list ul > li > label') : null;
+    if (!label) {
+      hideTip();
+      return;
+    }
+    let text = '';
+    if (target.closest('.fav-info')) {
+      const titleEl = label.querySelector('.fav-title');
+      text = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent || '').trim() : '';
+    } else {
+      const countEl = label.querySelector('.count');
+      text = countEl ? countEl.textContent.trim() : '';
+    }
+    if (!text) {
+      hideTip();
+      return;
+    }
+    showTip(text, e.clientX, e.clientY);
   }
 
   /* ---------------------------------- 布局 ---------------------------------- */
@@ -435,19 +874,16 @@
     activeMask = dlg.mask;
     activeCard = dlg.card;
     ensureGear(dlg.card);
+    augmentCardView(dlg.card);
 
-    // 高度：下边缘对齐视频（播放器）底部；没有播放器信息时最多取原来的 1.5 倍
+    // 高度：下边缘对齐视频（播放器）底部；窗口变小时也要完整收在视频/视口内
     const base = baseOf(dlg.card);
     const extra = base.cardH - base.contentH;
-    let contentH;
-    if (anchor.bottom) {
-      contentH = anchor.bottom - anchor.top - extra;
-    } else {
-      contentH = Math.round(base.cardH * 1.5 - extra);
-    }
-    const avail = window.innerHeight - anchor.top - 8 - extra;
-    if (contentH > avail) contentH = Math.round(avail);
-    if (contentH < base.contentH) contentH = base.contentH;
+    let maxH = anchor.bottom ? anchor.bottom - anchor.top : Math.round(base.cardH * 1.5);
+    const avail = window.innerHeight - anchor.top - 8;
+    if (maxH > avail) maxH = avail;
+    let contentH = Math.floor(maxH - extra);
+    if (contentH < 80) contentH = 80;
     document.documentElement.style.setProperty('--bfe-fav-content-h', `${contentH}px`);
     // 设置视图沿用同一卡片总高度
     document.documentElement.style.setProperty('--bfe-fav-card-h', `${contentH + extra}px`);
@@ -477,6 +913,18 @@
     if (!document.documentElement.classList.contains(ON_CLASS)) return;
     const target = e.target;
     if (!(target instanceof Element)) return;
+    if (settings.cardView) {
+      const fullLabel = target.closest('.collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-full');
+      if (fullLabel) {
+        const input = fullLabel.querySelector('input[type="checkbox"]');
+        // 已满收藏夹无法选中；已选中的允许取消勾选
+        if (!input || !input.checked) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+      }
+    }
     const dlg = getFavoriteDialog();
     if (!dlg) return;
     if (dlg.bomb.contains(target)) return;
@@ -698,8 +1146,17 @@
     setInterval(tick, 250);
     window.addEventListener('resize', tick);
     window.addEventListener('scroll', tick, { capture: true, passive: true });
+    window.addEventListener('scroll', hideTip, { capture: true, passive: true });
     document.addEventListener('click', onDocumentClick, true);
     document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('mousemove', onDocumentMouseMove, { passive: true });
+    document.addEventListener(
+      'change',
+      (e) => {
+        if (e.target instanceof Element && e.target.closest('.collection-m-exp')) tick();
+      },
+      true
+    );
     window.addEventListener('keydown', onKeyDownCapture, true);
 
     console.info(
@@ -719,6 +1176,9 @@
       },
       get ekeyMode() {
         return ekeyMode;
+      },
+      get settings() {
+        return { ...settings };
       }
     };
   } catch (e) {
