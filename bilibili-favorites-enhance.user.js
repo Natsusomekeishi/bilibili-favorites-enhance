@@ -48,7 +48,7 @@
   const DEFAULT_EKEY_MODE = 'quick';
 
   const GEAR_SVG =
-    '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.24-1.12.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.7 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.3-.06.61-.06.94s.02.64.06.94L2.82 14.16a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.39 1.05.7 1.63.94l.36 2.54a.5.5 0 0 0 .49.42h3.8a.5.5 0 0 0 .49-.42l.36-2.54c.58-.24 1.12-.55 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>';
+    '<svg viewBox="2 2 20 20" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.24-1.12.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.7 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.3-.06.61-.06.94s.02.64.06.94L2.82 14.16a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.39 1.05.7 1.63.94l.36 2.54a.5.5 0 0 0 .49.42h3.8a.5.5 0 0 0 .49-.42l.36-2.54c.58-.24 1.12-.55 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>';
 
   const CSS = `
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) {
@@ -80,12 +80,12 @@
       display: none !important;
     }
 
-    /* 齿轮按钮：与叉号等大、默认与叉号同色、悬停变蓝、激活变蓝、激活时悬停回到默认色 */
+    /* 齿轮按钮：与叉号同尺寸同颜色（#99a2aa）、悬停变蓝、激活变蓝、激活时悬停回到默认色 */
     .bfe-gear {
       position: absolute;
       left: 20px;
       top: 0;
-      width: 24px;
+      width: 13px;
       height: 50px;
       display: flex;
       align-items: center;
@@ -94,24 +94,25 @@
       margin: 0;
       border: none;
       background: transparent;
-      color: #18191c;
+      color: #99a2aa;
       cursor: pointer;
       transition: color .15s ease;
       z-index: 2;
     }
     .bfe-gear svg { display: block; width: 13px; height: 13px; }
-    .bfe-gear:hover { color: #00a1d6; }
-    .bfe-gear.bfe-active { color: #00a1d6; }
-    .bfe-gear.bfe-active:hover { color: #18191c; }
+    .bfe-gear:hover { color: #00aeec; }
+    .bfe-gear.bfe-active { color: #00aeec; }
+    .bfe-gear.bfe-active:hover { color: #99a2aa; }
     .bfe-gear.bfe-just-closed,
-    .bfe-gear.bfe-just-closed:hover { color: #18191c; }
+    .bfe-gear.bfe-just-closed:hover { color: #99a2aa; }
     html:not(.${ON_CLASS}) .bfe-gear,
     html:not(.${ON_CLASS}) .bfe-settings-panel { display: none !important; }
 
-    /* 插件设置视图：隐藏列表/确定，保留标题栏与关闭按钮，白底展示设置内容 */
+    /* 插件设置视图：隐藏列表/确定，保留标题栏与关闭按钮，白底展示设置内容，高度与原收藏面板一致 */
     .bfe-settings-panel { display: none; }
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings {
       background: #fff !important;
+      height: var(--bfe-fav-card-h, 427px) !important;
     }
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings .content,
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings .bottom,
@@ -166,6 +167,11 @@
       transition: opacity .18s ease;
     }
     .bfe-toast.show { opacity: 1; }
+
+    /* E 键收藏/取消后让收藏按钮星标同步变蓝/恢复 */
+    .video-fav.bfe-faved .video-fav-icon { color: #00aeec !important; }
+    .video-fav.bfe-faved .video-fav-icon path { fill: currentColor !important; }
+    .video-fav.bfe-faved .video-fav-info { color: #00aeec !important; }
   `;
 
   function readEKeyMode() {
@@ -305,7 +311,6 @@
     const panel = document.createElement('div');
     panel.className = 'bfe-settings-panel';
     panel.innerHTML =
-      '<div class="bfe-set-row"><span>配置信息</span><span>弹窗去遮罩 · 右侧对齐弹幕列表 · 宽屏不触发</span></div>' +
       `<div class="bfe-set-row"><span>版本</span><span>v${VERSION}</span></div>` +
       `<div class="bfe-set-row"><span>开发者</span><span>${AUTHOR}</span></div>` +
       '<div class="bfe-set-row"><span>E键设置</span>' +
@@ -364,7 +369,10 @@
     const anchor = getAnchor();
     if (!anchor) {
       setRootClass(false);
-      if (activeCard) resetSettingsView(activeCard);
+      if (activeCard) {
+        resetSettingsView(activeCard);
+        syncFavButton();
+      }
       activeMask = null;
       activeCard = null;
       lastAnchorKey = '';
@@ -383,7 +391,10 @@
 
     const dlg = getFavoriteDialog();
     if (!dlg) {
-      if (activeCard) resetSettingsView(activeCard);
+      if (activeCard) {
+        resetSettingsView(activeCard);
+        syncFavButton();
+      }
       activeMask = null;
       activeCard = null;
       return;
@@ -407,6 +418,8 @@
     if (contentH > avail) contentH = Math.round(avail);
     if (contentH < base.contentH) contentH = base.contentH;
     document.documentElement.style.setProperty('--bfe-fav-content-h', `${contentH}px`);
+    // 设置视图沿用同一卡片总高度
+    document.documentElement.style.setProperty('--bfe-fav-card-h', `${contentH + extra}px`);
   }
 
   let tickScheduled = false;
@@ -484,35 +497,47 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
-  let defaultFolderPromise = null;
-  async function getDefaultFolderId() {
-    if (defaultFolderPromise) return defaultFolderPromise;
-    defaultFolderPromise = (async () => {
-      const st = window.__INITIAL_STATE__;
-      const mid = getCookie('DedeUserID') || (st && st.mid);
-      const res = await fetch(
-        `https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(mid)}`,
-        { credentials: 'include' }
-      );
-      const json = await res.json();
-      const list = (json && json.data && json.data.list) || [];
-      const def =
-        list.find((f) => f && f.attr === 0) ||
-        list.find((f) => f && (f.name === '默认收藏夹' || f.title === '默认收藏夹')) ||
-        list[0];
-      if (!def) throw new Error('未找到默认收藏夹');
-      return def.id;
-    })();
+  async function fetchFavoured(aid) {
+    const res = await fetch(`https://api.bilibili.com/x/v2/fav/video/favoured?aid=${encodeURIComponent(aid)}`, {
+      credentials: 'include'
+    });
+    const json = await res.json();
+    return !!(json && json.data && json.data.favoured);
+  }
+
+  async function fetchFavFolders(aid) {
+    const st = window.__INITIAL_STATE__;
+    const mid = getCookie('DedeUserID') || (st && st.mid);
+    const res = await fetch(
+      `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}`,
+      { credentials: 'include' }
+    );
+    const json = await res.json();
+    return (json && json.data && json.data.list) || [];
+  }
+
+  function updateFavButton(faved) {
+    const btn = document.querySelector('.video-fav');
+    if (btn) btn.classList.toggle('bfe-faved', !!faved);
+  }
+
+  let syncFavPending = false;
+  async function syncFavButton() {
+    if (syncFavPending) return;
+    const aid = getAid();
+    if (!aid) return;
+    syncFavPending = true;
     try {
-      return await defaultFolderPromise;
+      updateFavButton(await fetchFavoured(aid));
     } catch (e) {
-      defaultFolderPromise = null;
-      throw e;
+      /* 忽略 */
+    } finally {
+      syncFavPending = false;
     }
   }
 
   let quickPending = false;
-  async function quickFavorite() {
+  async function quickToggleFavorite() {
     if (quickPending) return;
     const aid = getAid();
     const csrf = getCookie('bili_jct');
@@ -522,13 +547,33 @@
     }
     quickPending = true;
     try {
-      const folderId = await getDefaultFolderId();
+      const favoured = await fetchFavoured(aid);
+      const list = await fetchFavFolders(aid);
+      const def =
+        list.find((f) => f && f.attr === 0) ||
+        list.find((f) => f && (f.title === '默认收藏夹' || f.name === '默认收藏夹')) ||
+        list[0];
       const body = new URLSearchParams();
       body.set('rid', String(aid));
       body.set('type', '2');
-      body.set('add_media_ids', String(folderId));
-      body.set('del_media_ids', '');
       body.set('csrf', csrf);
+      if (favoured) {
+        let ids = list.filter((f) => f && f.fav_state).map((f) => f.id);
+        if (!ids.length && def) ids = [def.id];
+        if (!ids.length) {
+          showToast('未找到所在收藏夹');
+          return;
+        }
+        body.set('add_media_ids', '');
+        body.set('del_media_ids', ids.join(','));
+      } else {
+        if (!def) {
+          showToast('未找到默认收藏夹');
+          return;
+        }
+        body.set('add_media_ids', String(def.id));
+        body.set('del_media_ids', '');
+      }
       const res = await fetch('https://api.bilibili.com/x/v3/fav/resource/deal', {
         method: 'POST',
         credentials: 'include',
@@ -537,12 +582,13 @@
       });
       const json = await res.json();
       if (json && json.code === 0) {
-        showToast('已收藏到默认收藏夹');
+        updateFavButton(!favoured);
+        showToast(favoured ? '已取消收藏' : '已收藏到默认收藏夹');
       } else {
-        showToast('收藏失败：' + ((json && json.message) || '未知错误'));
+        showToast((favoured ? '取消收藏失败：' : '收藏失败：') + ((json && json.message) || '未知错误'));
       }
     } catch (e) {
-      showToast('收藏失败，请稍后再试');
+      showToast('操作失败，请稍后再试');
     } finally {
       quickPending = false;
     }
@@ -557,7 +603,7 @@
     if (getFavoriteDialog()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (ekeyMode === 'quick') quickFavorite();
+    if (ekeyMode === 'quick') quickToggleFavorite();
   }
 
   /* ---------------------------------- 启动 ---------------------------------- */
@@ -565,6 +611,7 @@
   function boot() {
     ensureStyle();
     applyLayout();
+    syncFavButton();
 
     // 弹窗挂载瞬间先跑一次（微任务，早于首次绘制），避免闪出原版一帧
     const observer = new MutationObserver(scheduleTick);
