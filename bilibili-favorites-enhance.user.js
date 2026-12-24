@@ -2,8 +2,8 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      0.2.0
-// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持 E 键收藏/取消收藏与星标同步，弹窗内提供插件设置。
+// @version      0.3.0
+// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持 E 键收藏/取消收藏与星标同步、E 键打开收藏夹并保存，弹窗内提供插件设置。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
@@ -24,12 +24,12 @@
  * 仓库：https://github.com/Natsusomekeishi/bilibili-favorites-enhance
  * 协议：GPL-3.0-or-later
  *
- * v0.2.0 功能：
+ * v0.3.0 功能：
  *   · 去掉视频页收藏弹窗的全屏变暗遮罩，视频保持清晰可操作
  *   · 收藏夹面板移到右侧弹幕列表控件位置：左右、上边缘与弹幕控件对齐，底部与视频底部对齐
  *   · 打开弹窗无原版居中一帧闪烁；加载完成前不露出「新建收藏夹」按钮
  *   · 宽屏 / 网页全屏 / 全屏等模式不做改动
- *   · E 键可设为：一键收藏/取消收藏到默认收藏夹（默认，联动星标变蓝）/ 打开收藏夹 / 不触发
+ *   · E 键可设为：一键收藏/取消全部收藏（默认，联动星标）/ 打开收藏夹（再按关闭并保存）/ 不触发
  *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置）
  *   · 弹窗打开时再点收藏按钮等同点击外部，直接关闭
  */
@@ -37,9 +37,10 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
+  const REPO_URL = 'https://github.com/Natsusomekeishi/bilibili-favorites-enhance';
 
   const ON_CLASS = 'bfe-fav-on';
   const STYLE_ID = 'bfe-style';
@@ -122,8 +123,33 @@
     html.${ON_CLASS} .bili-dialog-m:has(.collection-m-exp) .collection-m-exp.bfe-settings .bfe-settings-panel {
       display: block;
       box-sizing: border-box;
-      padding: 6px 22px 22px;
+      padding: 6px 16px 20px;
     }
+    .bfe-info-grid {
+      display: flex;
+      gap: 8px;
+      padding: 4px 0 8px;
+    }
+    .bfe-info-cell {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 10px;
+      border: 1px solid #f1f2f3;
+      border-radius: 8px;
+      background: #f6f7f8;
+      color: #18191c;
+      text-decoration: none;
+      cursor: pointer;
+      font: 13px/1.45 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      transition: background .15s ease;
+    }
+    .bfe-info-cell:hover { background: #eef0f2; }
+    .bfe-info-cell:hover .bfe-info-value { color: #00aeec; }
+    .bfe-info-label { font-size: 12px; color: #61666d; }
+    .bfe-info-value { font-weight: 600; color: #18191c; }
     .bfe-set-row {
       display: flex;
       align-items: center;
@@ -141,12 +167,12 @@
       flex: 1;
       min-width: 0;
       height: 30px;
-      padding: 0 8px;
+      padding: 0 6px;
       border: 1px solid #e3e5e7;
       border-radius: 6px;
       background: #fff;
       color: #18191c;
-      font: inherit;
+      font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       cursor: pointer;
     }
     .bfe-ekey-select:focus { outline: none; border-color: #00a1d6; }
@@ -172,6 +198,9 @@
     .video-fav.bfe-faved .video-fav-icon { color: #00aeec !important; }
     .video-fav.bfe-faved .video-fav-icon path { fill: currentColor !important; }
     .video-fav.bfe-faved .video-fav-info { color: #00aeec !important; }
+    .video-fav.bfe-unfaved .video-fav-icon { color: #61666d !important; }
+    .video-fav.bfe-unfaved .video-fav-icon path { fill: currentColor !important; }
+    .video-fav.bfe-unfaved .video-fav-info { color: #61666d !important; }
   `;
 
   function readEKeyMode() {
@@ -311,12 +340,14 @@
     const panel = document.createElement('div');
     panel.className = 'bfe-settings-panel';
     panel.innerHTML =
-      `<div class="bfe-set-row"><span>版本</span><span>v${VERSION}</span></div>` +
-      `<div class="bfe-set-row"><span>开发者</span><span>${AUTHOR}</span></div>` +
+      '<div class="bfe-info-grid">' +
+      `<a class="bfe-info-cell" href="${REPO_URL}" target="_blank" rel="noopener"><span class="bfe-info-label">版本</span><span class="bfe-info-value">v${VERSION}</span></a>` +
+      `<a class="bfe-info-cell" href="${AUTHOR_URL}" target="_blank" rel="noopener"><span class="bfe-info-label">开发者</span><span class="bfe-info-value">${AUTHOR}</span></a>` +
+      '</div>' +
       '<div class="bfe-set-row"><span>E键设置</span>' +
       '<select class="bfe-ekey-select">' +
-      '<option value="open">E键打开收藏夹</option>' +
-      '<option value="quick">E键一键默认收藏</option>' +
+      '<option value="open">E键打开收藏夹（再按关闭并保存收藏）</option>' +
+      '<option value="quick">E键一键默认收藏（再按取消全部收藏）</option>' +
       '<option value="none">不触发E键</option>' +
       '</select></div>';
     const select = panel.querySelector('.bfe-ekey-select');
@@ -498,8 +529,9 @@
   }
 
   async function fetchFavoured(aid) {
-    const res = await fetch(`https://api.bilibili.com/x/v2/fav/video/favoured?aid=${encodeURIComponent(aid)}`, {
-      credentials: 'include'
+    const res = await fetch(`https://api.bilibili.com/x/v2/fav/video/favoured?aid=${encodeURIComponent(aid)}&_=${Date.now()}`, {
+      credentials: 'include',
+      cache: 'no-store'
     });
     const json = await res.json();
     return !!(json && json.data && json.data.favoured);
@@ -509,8 +541,8 @@
     const st = window.__INITIAL_STATE__;
     const mid = getCookie('DedeUserID') || (st && st.mid);
     const res = await fetch(
-      `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}`,
-      { credentials: 'include' }
+      `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}&_=${Date.now()}`,
+      { credentials: 'include', cache: 'no-store' }
     );
     const json = await res.json();
     return (json && json.data && json.data.list) || [];
@@ -518,7 +550,9 @@
 
   function updateFavButton(faved) {
     const btn = document.querySelector('.video-fav');
-    if (btn) btn.classList.toggle('bfe-faved', !!faved);
+    if (!btn) return;
+    btn.classList.toggle('bfe-faved', !!faved);
+    btn.classList.toggle('bfe-unfaved', !faved);
   }
 
   let syncFavPending = false;
@@ -584,6 +618,8 @@
       if (json && json.code === 0) {
         updateFavButton(!favoured);
         showToast(favoured ? '已取消收藏' : '已收藏到默认收藏夹');
+        // 稍后再与服务器状态对齐一次，避免星标颜色残留
+        setTimeout(syncFavButton, 600);
       } else {
         showToast((favoured ? '取消收藏失败：' : '收藏失败：') + ((json && json.message) || '未知错误'));
       }
@@ -594,16 +630,53 @@
     }
   }
 
+  function saveAndCloseDialog(dlg) {
+    const submit = dlg.card.querySelector('.bottom .btn, .bottom button');
+    const disabled = !submit || submit.disabled || /(^|\s)disable(\s|$)/.test(submit.className || '');
+    if (!disabled) {
+      submit.click();
+      showToast('已保存收藏并关闭');
+    } else {
+      closeDialog(dlg);
+      showToast('已关闭收藏夹');
+    }
+  }
+
   function onKeyDownCapture(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key !== 'e' && e.key !== 'E') return;
-    if (ekeyMode === 'open') return;
     if (isEditableTarget(e.target)) return;
     if (!getAid()) return;
-    if (getFavoriteDialog()) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (ekeyMode === 'quick') quickToggleFavorite();
+
+    const dlg = getFavoriteDialog();
+    if (dlg) {
+      if (ekeyMode !== 'open') return;
+      if (dlg.card.classList.contains('bfe-settings')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      saveAndCloseDialog(dlg);
+      return;
+    }
+
+    if (ekeyMode === 'quick') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      quickToggleFavorite();
+      return;
+    }
+    if (ekeyMode === 'open') {
+      const favBtn = document.querySelector('.video-fav');
+      if (!favBtn) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      favBtn.click();
+      showToast('已打开收藏夹');
+      return;
+    }
+    if (ekeyMode === 'none') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
   }
 
   /* ---------------------------------- 启动 ---------------------------------- */
