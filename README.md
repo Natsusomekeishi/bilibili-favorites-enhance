@@ -29,7 +29,7 @@
 - **保留交互**：点击面板外区域或按 `Esc` 关闭（与原版点击遮罩关闭一致）
 - **实时跟随**：窗口缩放、滚动时会重新计算对齐位置；浏览器窗口变小时面板高度自动收缩，始终不超出视频底边
 - **卡片视图（默认开启）**：收藏夹以卡片形式展示，分为上下两部分
-  - 上方为收藏夹名称首字（默认截取第一个字符，可在设置中隐藏）
+  - 上方为收藏夹名称首字（默认截取第一个字符；开启「隐藏首字」后上方仍显示首字，下方标题去掉第一个字）
   - 下方为收藏夹名称（过长省略，悬停显示完整名称）
   - 每行可设 2 / 3 / 4 个（默认 3 个），2、3 个时卡片高度与 4 个时一致，首字区域不再拉伸为正方形
   - 支持多选，选中后整张卡片变为蓝色边框与浅蓝底色
@@ -63,7 +63,7 @@
 - 调试：浏览器控制台执行 `BiliFavEnhance.tick()`、`BiliFavEnhance.dialog`、`BiliFavEnhance.ekeyMode`、`BiliFavEnhance.settings`
 - 实现：给 `<html>` 加 `bfe-fav-on` 类 + CSS 变量（`--bfe-fav-top` / `--bfe-fav-left` / `--bfe-fav-width` / `--bfe-fav-content-h`），用 `:has(.collection-m-exp)` 精确定位收藏弹窗
 - 宽屏判断：`.bpx-player-container[data-screen]` 非 `normal`、`#bilibili-player` 宽屏类名，或弹幕控件不可见时跳过
-- 卡片视图：`augmentCardView` 给每个收藏夹 `<label>` 注入 `.bfe-card-top` 首字并标记 `bfe-selected` / `bfe-full`；首字用 `Intl.Segmenter` 按字素截取，完整适配 emoji；卡片顶部固定高度按 4 列时的方形高度计算；数量与全名通过 `showTip` 跟随鼠标显示
+- 卡片视图：`augmentCardView` 给每个收藏夹 `<label>` 注入 `.bfe-card-top` 首字、`.bfe-card-name` 去首字标题并标记 `bfe-selected` / `bfe-full`；首字用 `Intl.Segmenter` 按字素截取，完整适配 emoji；卡片顶部固定高度按 4 列时的方形高度计算；数量与全名通过 `showTip` 跟随鼠标显示
 - 已满判断：收藏夹项带 `disable` 类，或 `数量/上限` 达到上限；未选中时拦截点击，已选中的允许取消；「满」标记由 `label.bfe-full::before` 绘制，受 `bfe-full-badge` 开关控制
 - 高度限制：面板内容高度按「视频底部 - 面板顶部」与浏览器视口剩余高度取较小值，窗口变小时自动收缩，内部滚动
 - E 键一键默认收藏：`x/v2/fav/video/favoured` 判断是否已收藏，`x/v3/fav/folder/created/list-all?type=2&rid=` 取默认收藏夹（`attr === 0`）与已收藏的收藏夹（`fav_state`），`x/v3/fav/resource/deal` 添加或取消收藏（取消时移除全部已收藏的收藏夹）；接口请求禁用缓存

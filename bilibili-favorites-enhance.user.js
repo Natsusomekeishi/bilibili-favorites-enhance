@@ -296,12 +296,24 @@
       overflow: hidden !important;
       text-overflow: ellipsis !important;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > .count {
+    /* 隐藏标题首字：首字仍显示在卡片上方，下方标题去掉第一个字 */
+    .collection-m-exp .bfe-card-name {
       display: none !important;
     }
-    /* 隐藏收藏夹名称首字 */
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .bfe-card-top {
-      font-size: 0 !important;
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .group-list ul > li > label .fav-title {
+      display: none !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview.bfe-hide-char .group-list ul > li > label .bfe-card-name {
+      display: block !important;
+      width: 100% !important;
+      font: 12px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #18191c;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label > .count {
+      display: none !important;
     }
     /* 选中（可多选）：整框蓝色 */
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected {
@@ -316,7 +328,8 @@
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-info {
       background: #e6f7ff;
     }
-    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title {
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .fav-title,
+    html.${ON_CLASS} .collection-m-exp.bfe-cardview .group-list ul > li > label.bfe-selected .bfe-card-name {
       color: #00aeec;
     }
     /* 已满：整体变浅、无法选中 */
@@ -776,6 +789,20 @@
       }
       const ch = firstGrapheme(title);
       if (top.textContent !== ch) top.textContent = ch;
+
+      let nameEl = label.querySelector(':scope > .fav-info > .bfe-card-name');
+      if (!nameEl) {
+        const infoEl = label.querySelector('.fav-info');
+        if (infoEl) {
+          nameEl = document.createElement('span');
+          nameEl.className = 'bfe-card-name';
+          infoEl.appendChild(nameEl);
+        }
+      }
+      if (nameEl) {
+        const restTitle = title.slice(ch.length).replace(/^\s+/, '');
+        if (nameEl.textContent !== restTitle) nameEl.textContent = restTitle;
+      }
 
       const oldCount = label.querySelector(':scope > .bfe-card-count');
       if (oldCount) oldCount.remove();
