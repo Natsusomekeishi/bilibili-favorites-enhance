@@ -2,8 +2,8 @@
 // @name         B站收藏交互优化
 // @name:zh-CN   B站收藏交互优化
 // @namespace    https://github.com/Natsusomekeishi/bilibili-favorites-enhance
-// @version      1.0.0
-// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、私密标签、每行个数/已满标记/圆角设置、后台预加载收藏夹、BewlyBewly 昼夜适配、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存。
+// @version      1.1.0
+// @description  优化 B 站视频页收藏体验：收藏弹窗去遮罩并移至右侧弹幕列表位置（左右/顶部对齐、底部对齐视频底部，宽屏不触发），支持卡片视图、私密标签、每行个数/已满标记/圆角设置、后台预加载收藏夹、BewlyBewly 昼夜适配、E 键收藏与取消收藏及星标同步、E 键打开收藏夹并保存、数字键一键收藏。
 // @author       羊阿闹
 // @homepageURL  https://github.com/Natsusomekeishi/bilibili-favorites-enhance
 // @supportURL   https://github.com/Natsusomekeishi/bilibili-favorites-enhance/issues
@@ -35,10 +35,13 @@
  *   · 私密收藏夹在标题前显示灰色「私密」小标签（可开关）；名为默认收藏夹的第一个收藏夹不隐藏首字
  *   · 设置可调每行卡片个数（2~4，默认 3）、隐藏首字、私密标签、已满标记、卡片圆角（默认开）、确定键圆角（默认开）、BewlyBewly 适配（默认开）
  *   · 适配 BewlyBewly 昼夜样式（弹窗、卡片、设置、按钮、提示等）；设置页底部提供「恢复默认」
- *   · 页面下滑使收藏控件滚出视野时隐藏面板且不回退原版弹窗，上滑后恢复并保留打开状态
+ *   · 页面下滑使收藏控件滚出视野时回退为原版居中弹窗与遮罩（保留打开状态与已选），上滑后恢复增强面板
  *   · E 键可设为：一键收藏/取消全部收藏（默认，联动星标）/ 打开收藏夹（再按关闭并保存）/ 不触发
+  *   · E 键保存时等待原版 deal 请求全部完成后再关闭，快速连续收藏 / 取消多个也不会丢失
  *   · E 键收藏/取消后立即打开收藏夹也会正确显示默认收藏夹选中状态（等待操作完成并回写缓存）
  *   · 弹窗勾选收藏夹并点「确定」后立即同步收藏星标（蓝色 / 灰色），等待服务器状态对齐避免延迟覆盖
+  *   · 数字键一键收藏（默认关闭）：收藏夹弹窗可见时按 1~9 选中第 1~9 个、0 选中第 10 个收藏夹，再次按下取消选中，不触发保存并实时提示
+  *   · 页面提示自上而下堆叠，快速操作时逐条消失，下方提示自动上移补位
  *   · 弹窗左上角齿轮打开插件设置（版本、开发者、E 键设置、卡片视图设置）
  *   · 弹窗打开时再点收藏按钮等同点击外部，直接关闭
  */
@@ -46,7 +49,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const AUTHOR = '羊阿闹';
   const AUTHOR_URL = 'https://space.bilibili.com/23785358';
   const REPO_URL = 'https://github.com/Natsusomekeishi/bilibili-favorites-enhance';
@@ -54,11 +57,11 @@
   const nativeFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
 
   const ON_CLASS = 'bfe-fav-on';
-  const OUT_CLASS = 'bfe-fav-out';
   const STYLE_ID = 'bfe-style';
   const EKEY_KEY = 'bfe:ekey-mode';
   const EKEY_MODES = ['open', 'quick', 'none'];
   const DEFAULT_EKEY_MODE = 'quick';
+    const NUMKEYS_KEY = 'bfe:numkeys';
   const CARDVIEW_KEY = 'bfe:card-view';
   const HIDECHAR_KEY = 'bfe:hide-char';
   const PRIVATEBADGE_KEY = 'bfe:private-badge';
@@ -230,11 +233,7 @@
       box-shadow: 0 0 0 2px rgba(0, 174, 236, .15);
     }
 
-    /* 收藏控件滚出视野时：隐藏面板但不还原原版弹窗，保留打开状态 */
-    html.${ON_CLASS}.bfe-fav-out .bili-dialog-m:has(.collection-m-exp) .bili-dialog-bomb {
-      visibility: hidden !important;
-      pointer-events: none !important;
-    }
+    /* 收藏控件滚出视野 / 宽屏时回退原版居中弹窗与遮罩，由脚本移除 bfe-fav-on 实现 */
 
     /* 卡片视图：收藏夹以「首字方形 + 名称矩形」卡片展示 */
     html.${ON_CLASS} .collection-m-exp.bfe-cardview .content {
@@ -597,22 +596,40 @@
       color: #9499a0 !important;
     }
 
-    .bfe-toast {
+    .bfe-toast-wrap {
       position: fixed;
       left: 50%;
       top: 76px;
       transform: translateX(-50%);
       z-index: 2147483005;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+    .bfe-toast {
+      box-sizing: border-box;
+      max-width: calc(100vw - 32px);
+      max-height: 48px;
+      margin: 0 0 8px;
       padding: 8px 18px;
       border-radius: 8px;
       background: rgba(0, 0, 0, .78);
       color: #fff;
       font: 14px/1.4 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      pointer-events: none;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       opacity: 0;
-      transition: opacity .18s ease;
+      transition: opacity .18s ease, max-height .22s ease, margin .22s ease;
     }
     .bfe-toast.show { opacity: 1; }
+    .bfe-toast.hide {
+      max-height: 0;
+      margin-bottom: 0;
+      opacity: 0;
+    }
 
     /* E 键收藏/取消后让收藏按钮星标同步变蓝/恢复 */
     .video-fav.bfe-faved .video-fav-icon { color: #00aeec !important; }
@@ -672,6 +689,7 @@
     fullBadge: readBool(FULLBADGE_KEY, true),
     cardRounded: readBool(CARD_ROUND_KEY, true),
     btnRounded: readBool(BTN_ROUND_KEY, true),
+      numberKeys: readBool(NUMKEYS_KEY, false),
     cols: readCols()
   };
 
@@ -856,6 +874,7 @@
       '<option value="quick">E键一键默认收藏（再按取消全部收藏）</option>' +
       '<option value="none">不触发E键</option>' +
       '</select></div>' +
+      `<div class="bfe-set-row"><span>数字键一键收藏</span>${makeSwitch('bfe-numkeys-toggle', settings.numberKeys)}</div>` +
       `<div class="bfe-set-row"><span>卡片视图</span>${makeSwitch('bfe-cardview-toggle', settings.cardView)}</div>` +
       `<div class="bfe-set-row"><span>隐藏首字</span>${makeSwitch('bfe-hidechar-toggle', settings.hideChar)}</div>` +
       `<div class="bfe-set-row"><span>私密标签</span>${makeSwitch('bfe-privatebadge-toggle', settings.privateBadge)}</div>` +
@@ -888,6 +907,7 @@
         tick();
       });
     };
+    bindToggle('bfe-numkeys-toggle', NUMKEYS_KEY, 'numberKeys');
     bindToggle('bfe-cardview-toggle', CARDVIEW_KEY, 'cardView');
     bindToggle('bfe-hidechar-toggle', HIDECHAR_KEY, 'hideChar');
     bindToggle('bfe-privatebadge-toggle', PRIVATEBADGE_KEY, 'privateBadge');
@@ -917,15 +937,17 @@
       settings.fullBadge = true;
       settings.cardRounded = true;
       settings.btnRounded = true;
+      settings.numberKeys = false;
       settings.cols = DEFAULT_CARD_COLS;
       try {
-        [EKEY_KEY, CARDVIEW_KEY, HIDECHAR_KEY, PRIVATEBADGE_KEY, BEWLY_KEY, FULLBADGE_KEY, CARD_ROUND_KEY, BTN_ROUND_KEY, COLS_KEY].forEach((k) =>
+        [EKEY_KEY, NUMKEYS_KEY, CARDVIEW_KEY, HIDECHAR_KEY, PRIVATEBADGE_KEY, BEWLY_KEY, FULLBADGE_KEY, CARD_ROUND_KEY, BTN_ROUND_KEY, COLS_KEY].forEach((k) =>
           localStorage.removeItem(k)
         );
       } catch (e) {
         /* 忽略 */
       }
       select.value = ekeyMode;
+      panel.querySelector('.bfe-numkeys-toggle').checked = settings.numberKeys;
       panel.querySelector('.bfe-cardview-toggle').checked = settings.cardView;
       panel.querySelector('.bfe-hidechar-toggle').checked = settings.hideChar;
       panel.querySelector('.bfe-privatebadge-toggle').checked = settings.privateBadge;
@@ -1112,44 +1134,47 @@
       resetSettingsView(activeCard);
       syncFavButton();
     }
-    if (dialogDirty) refreshFolderCacheSoon();
-    else if (hadDialog) prefetchFavFolders(false);
+      if (!dialogSaving) {
+        if (dialogDirty) refreshFolderCacheSoon();
+        else if (hadDialog) prefetchFavFolders(false);
+      }
     dialogDirty = false;
     activeMask = null;
     activeCard = null;
     lastAnchorKey = '';
   }
 
-  function applyLayout() {
-    const anchor = getAnchor();
-    if (!anchor) {
-      const dlgNow = !isWidescreen() ? getFavoriteDialog() : null;
-      if (dlgNow) {
-        // 滚动导致收藏控件不可见 / 宽屏外的暂时不可用：保持打开状态，仅隐藏面板，绝不回退原版
-        setRootClass(true);
-        document.documentElement.classList.add(OUT_CLASS);
-        activeMask = dlgNow.mask;
-        activeCard = dlgNow.card;
-        ensureGear(dlgNow.card);
-        augmentCardView(dlgNow.card);
-        return;
+    // 回退原版居中弹窗时恢复完整收藏夹标题（隐藏首字曾裁剪显示文本）
+    function restoreNativeCard(card) {
+      if (!card) return;
+      const labels = card.querySelectorAll('.group-list ul > li > label');
+      for (const label of labels) {
+        const titleEl = label.querySelector('.fav-title');
+        if (!titleEl) continue;
+        const full = (titleEl.getAttribute('title') || fullTitleCache.get(label) || titleEl.textContent || '').trim();
+        if (full && titleEl.textContent !== full) titleEl.textContent = full;
       }
+    }
+
+  function applyLayout() {
+      const dlg = getFavoriteDialog();
+      if (!dlg) {
       setRootClass(false);
-      document.documentElement.classList.remove(OUT_CLASS);
       handleDialogClosed();
       return;
     }
 
-    const dlgPre = getFavoriteDialog();
-    const outOfView = anchor.dmBottom <= 0 || anchor.top >= window.innerHeight;
-    if (dlgPre && !isWidescreen() && outOfView) {
-      // 收藏控件已滚出视野：不显示任何收藏控件，但保留打开状态与设置视图
-      setRootClass(true);
-      document.documentElement.classList.add(OUT_CLASS);
-      activeMask = dlgPre.mask;
-      activeCard = dlgPre.card;
-      ensureGear(dlgPre.card);
-      augmentCardView(dlgPre.card);
+      const anchor = isWidescreen() ? null : getAnchor();
+      const outOfView = !anchor || anchor.dmBottom <= 0 || anchor.top >= window.innerHeight;
+      if (outOfView) {
+        // 收藏控件滚出视野 / 宽屏：回退原版居中弹窗与遮罩，保留打开状态与已选收藏夹；上滑后恢复增强面板
+        hideTip();
+        setRootClass(false);
+        if (activeCard && activeCard !== dlg.card) resetSettingsView(activeCard);
+        restoreNativeCard(dlg.card);
+        activeMask = dlg.mask;
+        activeCard = dlg.card;
+        lastAnchorKey = '';
       return;
     }
 
@@ -1162,13 +1187,6 @@
       lastAnchorKey = key;
     }
     setRootClass(true);
-    document.documentElement.classList.remove(OUT_CLASS);
-
-    const dlg = getFavoriteDialog();
-    if (!dlg) {
-      handleDialogClosed();
-      return;
-    }
 
     if (!activeCard || activeCard !== dlg.card) {
       resetSettingsView(activeCard);
@@ -1252,26 +1270,47 @@
 
   function onKeyDown(e) {
     if (e.key !== 'Escape') return;
-    if (!document.documentElement.classList.contains(ON_CLASS)) return;
+      if (isEditableTarget(e.target)) return;
     const dlg = getFavoriteDialog();
     if (dlg) closeDialog(dlg);
   }
 
-  /* ---------------------------------- E 键一键收藏 ---------------------------------- */
+    /* ---------------------------------- 页面提示（自上而下堆叠） ---------------------------------- */
 
-  let toastEl = null;
-  let toastTimer = null;
-  function showToast(text) {
-    if (!toastEl || !toastEl.isConnected) {
-      toastEl = document.createElement('div');
-      toastEl.className = 'bfe-toast';
-      document.body.appendChild(toastEl);
+    let toastWrap = null;
+    function ensureToastWrap() {
+      if (toastWrap && toastWrap.isConnected) return toastWrap;
+      toastWrap = document.createElement('div');
+      toastWrap.className = 'bfe-toast-wrap';
+      toastWrap.setAttribute('role', 'status');
+      toastWrap.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastWrap);
+      return toastWrap;
     }
-    toastEl.textContent = text;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+
+  function showToast(text) {
+      if (!document.body) return;
+      const wrap = ensureToastWrap();
+      const item = document.createElement('div');
+      item.className = 'bfe-toast';
+      item.textContent = text;
+      wrap.appendChild(item);
+      requestAnimationFrame(() => item.classList.add('show'));
+      setTimeout(() => {
+        item.classList.remove('show');
+        item.classList.add('hide');
+        // 折叠结束后移除，下方提示自然上移补位
+        setTimeout(() => {
+          if (item.isConnected) item.remove();
+          if (wrap && wrap.isConnected && !wrap.children.length) {
+            wrap.remove();
+            if (toastWrap === wrap) toastWrap = null;
+          }
+        }, 260);
+      }, 1800);
   }
+
+    /* ---------------------------------- E 键一键收藏 ---------------------------------- */
 
   function getAid() {
     const st = window.__INITIAL_STATE__;
@@ -1297,6 +1336,57 @@
   let fetchCacheInstalled = false;
   let dialogDirty = false;
   let favMutation = null;
+  let dialogSaving = false;
+  let saveInProgress = false;
+
+  const FAV_OVERRIDE_TTL = 30000;
+  const favOverrides = new Map();
+
+  // 收藏操作后接口短时可能仍返回旧状态：按本次操作覆盖 fav_state，直到服务器状态对齐
+  function setFavOverrides(aid, ids, faved) {
+    const key = String(aid || '');
+    if (!key) return;
+    const until = Date.now() + FAV_OVERRIDE_TTL;
+    for (const id of ids || []) {
+      favOverrides.set(`${key}|${id}`, { aid: key, id: String(id), fav: !!faved, until });
+    }
+  }
+
+  function applyFavOverridesToText(text, aid) {
+    const key = String(aid || '');
+    if (!key || !text || !favOverrides.size) return text;
+    try {
+      const json = JSON.parse(text);
+      const list = json && json.data && json.data.list;
+      if (!Array.isArray(list)) return text;
+      const now = Date.now();
+      let changed = false;
+      for (const f of list) {
+        if (!f) continue;
+        const ovKey = `${key}|${f.id}`;
+        const ov = favOverrides.get(ovKey);
+        if (!ov) continue;
+        if (ov.until < now) {
+          favOverrides.delete(ovKey);
+          continue;
+        }
+        const serverFaved = f.fav_state === 1 || f.fav_state === true;
+        if (serverFaved === ov.fav) {
+          favOverrides.delete(ovKey);
+          continue;
+        }
+        const desired = ov.fav ? 1 : 0;
+        if (f.fav_state !== desired) {
+          f.fav_state = desired;
+          changed = true;
+        }
+      }
+      if (changed) return JSON.stringify(json);
+    } catch (e) {
+      /* 忽略 */
+    }
+    return text;
+  }
 
   function rawFetch(input, init) {
     return nativeFetch ? nativeFetch(input, init) : window.fetch(input, init);
@@ -1348,7 +1438,7 @@
           `https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=${encodeURIComponent(aid)}&up_mid=${encodeURIComponent(mid)}&_=${Date.now()}`,
           { credentials: 'include', cache: 'no-store' }
         );
-        const text = await res.text();
+        const text = applyFavOverridesToText(await res.text(), key);
         if (gen === prefetchGen && validFolderJson(text)) {
           prefetchState.aid = key;
           prefetchState.text = text;
@@ -1380,32 +1470,99 @@
     return prefetchFavFolders(true);
   }
 
-  function patchFolderFavState(aid, ids, faved) {
-    if (!prefetchState.text || prefetchState.aid !== String(aid)) return;
+  /* ------------------------------ 原版 deal 请求跟踪 ------------------------------ */
+
+  const DEAL_PATH = '/x/v3/fav/resource/deal';
+
+  function isDealUrl(url) {
     try {
-      const json = JSON.parse(prefetchState.text);
-      const list = json && json.data && json.data.list;
-      if (!Array.isArray(list)) return;
-      const idSet = new Set((ids || []).map(String));
-      let changed = false;
-      for (const f of list) {
-        if (f && idSet.has(String(f.id))) {
-          const val = faved ? 1 : 0;
-          if (f.fav_state !== val) {
-            f.fav_state = val;
-            changed = true;
-          }
+      return new URL(url, location.href).pathname === DEAL_PATH;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  let dealSeq = 0;
+  let dealActive = 0;
+  const dealRecords = [];
+
+  function parseDealJson(text) {
+    try {
+      const json = JSON.parse(text);
+      return { ok: !!(json && json.code === 0), code: json ? json.code : null, message: (json && json.message) || '' };
+    } catch (e) {
+      return { ok: false, code: null, message: '' };
+    }
+  }
+
+  function noteDealStart() {
+    const rec = { id: ++dealSeq, start: Date.now(), end: 0, ok: false, code: null, message: '' };
+    dealRecords.push(rec);
+    if (dealRecords.length > 30) dealRecords.shift();
+    dealActive++;
+    return rec;
+  }
+
+  function noteDealEnd(rec, result) {
+    if (!rec || rec.end) return;
+    rec.end = Date.now();
+    rec.ok = !!(result && result.ok);
+    rec.code = result ? result.code : null;
+    rec.message = (result && result.message) || '';
+    dealActive = Math.max(0, dealActive - 1);
+  }
+
+  let xhrTrackerInstalled = false;
+  function installDealTracker() {
+    if (xhrTrackerInstalled || !nativeFetch) return;
+    xhrTrackerInstalled = true;
+    try {
+      const proto = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+      if (!proto) return;
+      const origOpen = proto.open;
+      const origSend = proto.send;
+      proto.open = function (method, url) {
+        try {
+          this.__bfeDeal = isDealUrl(url) && String(method).toUpperCase() === 'POST';
+        } catch (e) {
+          this.__bfeDeal = false;
         }
-      }
-      if (changed) {
-        prefetchState.text = JSON.stringify(json);
-        prefetchState.time = Date.now();
-      }
+        return origOpen.apply(this, arguments);
+      };
+      proto.send = function () {
+        if (this.__bfeDeal) {
+          const xhr = this;
+          const rec = noteDealStart();
+          let finished = false;
+          xhr.addEventListener(
+            'loadend',
+            () => {
+              if (finished) return;
+              finished = true;
+              let result = { ok: false, code: null, message: '' };
+              try {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  if (xhr.responseType === 'json') {
+                    const json = xhr.response;
+                    result = { ok: !!(json && json.code === 0), code: json ? json.code : null, message: (json && json.message) || '' };
+                  } else {
+                    result = parseDealJson(xhr.responseText || '');
+                  }
+                }
+              } catch (e) {
+                /* 忽略 */
+              }
+              noteDealEnd(rec, result);
+            },
+            { once: true }
+          );
+        }
+        return origSend.apply(this, arguments);
+      };
     } catch (e) {
       /* 忽略 */
     }
   }
-
   function beginFavMutation(aid) {
     if (favMutation) endFavMutation();
     let resolve;
@@ -1433,8 +1590,34 @@
       } catch (e) {
         url = '';
       }
-      if (!isFavFoldersUrl(url)) return nativeFetch(input, init);
       const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+
+        // 跟踪原版保存收藏的 deal 请求：E 键保存时等请求完成后再关闭弹窗
+        if (isDealUrl(url) && method === 'POST') {
+          const rec = noteDealStart();
+          const reqPromise = nativeFetch(input, init);
+          reqPromise.then(
+            (res) => {
+              try {
+                if (res && res.ok) {
+                  res
+                    .clone()
+                    .text()
+                    .then((text) => noteDealEnd(rec, parseDealJson(text)))
+                    .catch(() => noteDealEnd(rec, { ok: true, code: null, message: '' }));
+                } else {
+                  noteDealEnd(rec, { ok: false, code: null, message: '' });
+                }
+              } catch (e) {
+                noteDealEnd(rec, { ok: true, code: null, message: '' });
+              }
+            },
+            () => noteDealEnd(rec, { ok: false, code: null, message: '' })
+          );
+          return reqPromise;
+        }
+
+        if (!isFavFoldersUrl(url)) return nativeFetch(input, init);
       if (method !== 'GET') return nativeFetch(input, init);
 
       let reqAid = '';
@@ -1447,7 +1630,8 @@
 
       const serveFolders = () => {
         if (prefetchState.text && (!reqAid || reqAid === prefetchState.aid)) {
-          const text = prefetchState.text;
+            const text = applyFavOverridesToText(prefetchState.text, prefetchState.aid);
+            if (text !== prefetchState.text) prefetchState.text = text;
           if (Date.now() - prefetchState.time > 30000) prefetchFavFolders(true);
           return Promise.resolve(makeCachedResponse(text));
         }
@@ -1455,7 +1639,9 @@
           const pending = prefetchPending.promise;
           return pending.then((ok) => {
             if (ok && prefetchState.text && prefetchState.aid === reqAid) {
-              return makeCachedResponse(prefetchState.text);
+                const text = applyFavOverridesToText(prefetchState.text, prefetchState.aid);
+                if (text !== prefetchState.text) prefetchState.text = text;
+                return makeCachedResponse(text);
             }
             return origCallWithCache();
           });
@@ -1471,9 +1657,11 @@
                 .clone()
                 .text()
                 .then((text) => {
-                  if (validFolderJson(text)) {
-                    prefetchState.aid = reqAid || String(getAid() || '');
-                    prefetchState.text = text;
+                    const aidKey = reqAid || String(getAid() || '');
+                    const patched = applyFavOverridesToText(text, aidKey);
+                    if (validFolderJson(patched)) {
+                      prefetchState.aid = aidKey;
+                      prefetchState.text = patched;
                     prefetchState.time = Date.now();
                   }
                 })
@@ -1612,10 +1800,14 @@
         showToast(favoured ? '已取消收藏' : '已收藏到默认收藏夹');
         // 稍后再与服务器状态对齐一次，避免星标颜色残留
         setTimeout(syncFavButton, 600);
-        // 收藏状态变化后刷新收藏夹缓存；接口短时间可能尚未同步，先按本次操作回写选中状态
+        // 收藏状态变化后先覆盖 fav_state（防止接口短时延迟返回旧状态），再刷新收藏夹缓存
         const nextFaved = !favoured;
+        setFavOverrides(aid, changedIds, nextFaved);
         refreshPromise = refreshFolderCacheSoon().then(() => {
-          patchFolderFavState(aid, changedIds, nextFaved);
+          if (prefetchState.text && prefetchState.aid === String(aid)) {
+            prefetchState.text = applyFavOverridesToText(prefetchState.text, aid);
+            prefetchState.time = Date.now();
+          }
           setTimeout(() => prefetchFavFolders(true), 1500);
         });
       } else {
@@ -1630,65 +1822,349 @@
     }
   }
 
-  function saveAndCloseDialog(dlg) {
-    const submit = dlg.card.querySelector('.bottom .btn, .bottom button');
+  /* ---------------------------------- 保存并关闭（等待原版请求完成） ---------------------------------- */
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function waitForDealStart(startSeq, timeoutMs) {
+    const end = Date.now() + timeoutMs;
+    return (async () => {
+      do {
+        if (dealSeq > startSeq) return true;
+        await sleep(20);
+      } while (Date.now() < end);
+      return dealSeq > startSeq;
+    })();
+  }
+
+  async function waitDealsSettled(startSeq, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (dealActive === 0 && dealSeq > startSeq) {
+        // 留出静默期，防止原版连续发出多个 deal 请求
+        await sleep(180);
+        if (dealActive === 0) return true;
+      } else {
+        await sleep(30);
+      }
+    }
+    return false;
+  }
+
+  function getFullFolderTitle(label) {
+    if (!label) return '';
+    const titleEl = label.querySelector('.fav-title');
+    if (!titleEl) return '';
+    const attr = (titleEl.getAttribute('title') || '').trim();
+    if (attr) return attr;
+    const cached = fullTitleCache.get(label);
+    if (cached) return cached;
+    return (titleEl.textContent || '').trim();
+  }
+
+  function findCollectionVm(root) {
+    if (!root) return null;
+    const nodes = [root, ...root.querySelectorAll('*')];
+    for (const el of nodes) {
+      const vm = el.__vue__;
+      if (vm && Array.isArray(vm.list) && typeof vm.submitMove === 'function') return vm;
+    }
+    return null;
+  }
+
+  function captureFavSnapshot(dlg) {
+    const aid = getAid();
+    if (!aid) return null;
+    const items = [];
+    try {
+      const vm = findCollectionVm(dlg.card);
+      if (vm && Array.isArray(vm.list)) {
+        for (const f of vm.list) {
+          if (!f) continue;
+          items.push({
+            id: String(f.id),
+            title: String(f.title || ''),
+            checked: !!f.checked,
+            favoured: !!f.favoured
+          });
+        }
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+
+    // 兜底：无法读取组件数据时，用缓存里的 fav_state 与 DOM 勾选状态比对
+    if (!items.length) {
+      const labels = dlg.card.querySelectorAll('.group-list ul > li > label');
+      let list = [];
+      try {
+        if (prefetchState.text && prefetchState.aid === String(aid)) {
+          const json = JSON.parse(prefetchState.text);
+          list = (json && json.data && json.data.list) || [];
+        }
+      } catch (e) {
+        list = [];
+      }
+      const byTitle = new Map();
+      for (const f of list) {
+        if (f && f.title) byTitle.set(String(f.title), f);
+      }
+      let idx = 0;
+      for (const label of labels) {
+        const input = label.querySelector('input[type="checkbox"]');
+        const title = getFullFolderTitle(label);
+        const folder = byTitle.get(title) || list[idx];
+        idx++;
+        if (!folder) continue;
+        items.push({
+          id: String(folder.id),
+          title,
+          checked: !!(input && input.checked),
+          favoured: folder.fav_state === 1 || folder.fav_state === true
+        });
+      }
+    }
+
+    if (!items.length) return null;
+    return { aid: String(aid), items };
+  }
+
+  function diffSnapshot(snapshot) {
+    const add = [];
+    const del = [];
+    for (const item of snapshot.items) {
+      if (item.checked && !item.favoured) add.push(item.id);
+      else if (!item.checked && item.favoured) del.push(item.id);
+    }
+    return { add, del };
+  }
+
+  async function postDeal(aid, addIds, delIds) {
+    const csrf = getCookie('bili_jct');
+    if (!aid || !csrf) return { ok: false, message: '请先登录后再收藏' };
+    const body = new URLSearchParams();
+    body.set('rid', String(aid));
+    body.set('type', '2');
+    body.set('add_media_ids', (addIds || []).join(','));
+    body.set('del_media_ids', (delIds || []).join(','));
+    body.set('platform', 'web');
+    body.set('csrf', csrf);
+    try {
+      const res = await rawFetch('https://api.bilibili.com/x/v3/fav/resource/deal', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
+      });
+      const json = await res.json();
+      return {
+        ok: !!(json && json.code === 0),
+        code: json ? json.code : null,
+        message: (json && json.message) || ''
+      };
+    } catch (e) {
+      return { ok: false, message: '网络错误' };
+    }
+  }
+
+  async function saveAndCloseDialog(dlg) {
+    if (saveInProgress) return;
+    const submit = dlg.card.querySelector('.bottom .submit-move, .bottom .btn, .bottom button');
     const disabled = !submit || submit.disabled || /(^|\s)disable(\s|$)/.test(submit.className || '');
-    if (!disabled) {
-      submit.click();
-      showToast('已保存收藏并关闭');
-      refreshFolderCacheSoon();
-      // 原生提交未关闭弹窗时兜底关闭，保证「再按关闭并保存」一定关闭
-      setTimeout(() => {
-        const cur = getFavoriteDialog();
-        if (cur) closeDialog(cur);
-      }, 300);
-    } else {
+    if (disabled) {
       closeDialog(dlg);
       showToast('已关闭收藏夹');
+      return;
     }
+
+    const snapshot = captureFavSnapshot(dlg);
+    const anyChecked = snapshot
+      ? snapshot.items.some((item) => item.checked)
+      : !!dlg.card.querySelector('.group-list ul > li > label input[type="checkbox"]:checked');
+
+    saveInProgress = true;
+    dialogSaving = true;
+    setPendingFav(anyChecked);
+
+    const startSeq = dealSeq;
+    submit.click();
+
+    // 给原版点击处理留出微任务时间发起 deal 请求
+    const started = await waitForDealStart(startSeq, 400);
+    let ok = false;
+    let message = '';
+
+    if (!started) {
+      // 原版未发请求：按快照差量兜底提交，避免直接关闭丢失勾选
+      const diff = snapshot ? diffSnapshot(snapshot) : null;
+      if (!snapshot || !diff || (!diff.add.length && !diff.del.length)) {
+        dialogSaving = false;
+        saveInProgress = false;
+              pendingFav = null;
+              setTimeout(syncFavButton, 300);
+        showToast('保存超时，请重试');
+        return;
+      }
+      const result = await postDeal(snapshot.aid, diff.add, diff.del);
+      ok = result.ok;
+      message = result.message;
+    } else {
+      const settled = await waitDealsSettled(startSeq, 12000);
+      if (!settled) {
+        dialogSaving = false;
+        saveInProgress = false;
+              setTimeout(syncFavButton, 1000);
+        showToast('保存超时，请重试');
+        return;
+      }
+      const results = dealRecords.filter((rec) => rec.id > startSeq && rec.end > 0);
+      const failed = results.find((rec) => !rec.ok);
+      if (failed) {
+        ok = false;
+        message = failed.message;
+      } else {
+        ok = true;
+      }
+    }
+
+    if (!ok) {
+      dialogSaving = false;
+      saveInProgress = false;
+          pendingFav = null;
+          setTimeout(syncFavButton, 300);
+      showToast(message ? `保存失败：${message}` : '保存失败，请重试');
+      return;
+    }
+
+    // 保存成功：按点击快照覆盖 fav_state 并刷新缓存，避免接口短时延迟显示旧选中状态
+    if (snapshot) {
+      const diff = diffSnapshot(snapshot);
+      if (diff.add.length) setFavOverrides(snapshot.aid, diff.add, true);
+      if (diff.del.length) setFavOverrides(snapshot.aid, diff.del, false);
+      if (prefetchState.text && prefetchState.aid === snapshot.aid) {
+        prefetchState.text = applyFavOverridesToText(prefetchState.text, snapshot.aid);
+      }
+    }
+    refreshFolderCacheSoon();
+    setTimeout(() => prefetchFavFolders(true), 1500);
+    setPendingFav(anyChecked);
+    setTimeout(syncFavButton, 600);
+
+    dialogDirty = false;
+    const cur = getFavoriteDialog();
+    if (cur && cur.card === dlg.card) closeDialog(cur);
+    showToast('已保存收藏并关闭');
+    dialogSaving = false;
+    saveInProgress = false;
+  }
+
+  /* ---------------------------------- 数字键一键收藏 ---------------------------------- */
+
+  function isDialogInViewport(dlg) {
+    if (!dlg) return false;
+    const rect = dlg.bomb.getBoundingClientRect();
+    return (
+      rect.width > 10 &&
+      rect.height > 10 &&
+      rect.bottom > 0 &&
+      rect.right > 0 &&
+      rect.top < window.innerHeight &&
+      rect.left < window.innerWidth
+    );
+  }
+
+  function handleNumberKey(e, dlg) {
+    if (!settings.numberKeys || saveInProgress || dialogSaving) return false;
+    if (!isDialogInViewport(dlg)) return false;
+    const key = e.key;
+    if (key.length !== 1 || key < '0' || key > '9') return false;
+    if (e.repeat) return true;
+    // 设置视图打开时拦截数字键，避免触发播放器快捷键
+    if (dlg.card.classList.contains('bfe-settings')) return true;
+
+    // 1~9 对应第 1~9 个收藏夹，0 对应第 10 个
+    const index = key === '0' ? 9 : Number(key) - 1;
+    const labels = dlg.card.querySelectorAll('.group-list ul > li > label');
+    const label = labels[index];
+    if (!label) return true;
+    const input = label.querySelector('input[type="checkbox"]');
+    if (!input) return true;
+
+    const title = getFullFolderTitle(label) || `第 ${index + 1} 个收藏夹`;
+    const wasChecked = !!input.checked;
+    const full = label.classList.contains('bfe-full') || label.classList.contains('disable');
+    if (!wasChecked && (full || input.disabled)) {
+      showToast(`「${title}」已满，无法收藏`);
+      return true;
+    }
+    if (wasChecked && input.disabled) {
+      // 已选中的已满收藏夹：临时启用以便取消勾选
+      input.disabled = false;
+      input.click();
+      input.disabled = true;
+    } else {
+      input.click();
+    }
+    const nowChecked = !!input.checked;
+    if (nowChecked !== wasChecked) {
+      showToast(nowChecked ? `已收藏至「${title}」` : `已从「${title}」取消收藏`);
+    }
+    return true;
   }
 
   function onKeyDownCapture(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key !== 'e' && e.key !== 'E') return;
     if (isEditableTarget(e.target)) return;
-    if (!getAid()) return;
 
-    const dlg = getFavoriteDialog();
-    if (dlg) {
-      if (ekeyMode !== 'open') return;
-      if (dlg.card.classList.contains('bfe-settings')) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      saveAndCloseDialog(dlg);
+    if (e.key === 'e' || e.key === 'E') {
+      if (!getAid()) return;
+      const dlg = getFavoriteDialog();
+      if (dlg) {
+        if (ekeyMode !== 'open') return;
+        if (dlg.card.classList.contains('bfe-settings')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        saveAndCloseDialog(dlg);
+        return;
+      }
+
+      if (ekeyMode === 'quick') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        quickToggleFavorite();
+        return;
+      }
+      if (ekeyMode === 'open') {
+        const favBtn = document.querySelector('.video-fav');
+        if (!favBtn) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        favBtn.click();
+        showToast('已打开收藏夹');
+        return;
+      }
+      if (ekeyMode === 'none') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
       return;
     }
 
-    if (ekeyMode === 'quick') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      quickToggleFavorite();
-      return;
-    }
-    if (ekeyMode === 'open') {
-      const favBtn = document.querySelector('.video-fav');
-      if (!favBtn) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      favBtn.click();
-      showToast('已打开收藏夹');
-      return;
-    }
-    if (ekeyMode === 'none') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
+    if (settings.numberKeys) {
+      const dlg = getFavoriteDialog();
+      if (dlg && handleNumberKey(e, dlg)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
     }
   }
-
   /* ---------------------------------- 启动 ---------------------------------- */
 
   function boot() {
     ensureStyle();
+    installDealTracker();
     installFetchCache();
     updateBewlyTheme();
     applyLayout();
